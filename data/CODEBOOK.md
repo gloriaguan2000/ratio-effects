@@ -11,7 +11,7 @@ One row per trial. Both files have the same 28 columns.
 | `qualtrics_id` | Participant ID |
 | `major_color` | Target color for this participant, `blue` or `orange` (the numerator) |
 | `version` | Experiment 1: always `mixed`. Experiment 2: Block 1 condition. `both_hard` = close proportions, close numerators; `both_easy` = far proportions, far numerators; `num_easy` = close proportions, far numerators; `prop_easy` = far proportions, close numerators |
-| `block` | Block number (1 to 4 in Experiment 1, 1 to 2 in Experiment 2). Practice trials are labeled block 1 |
+| `block` | Which block of the session the trial was in, numbered in the order the participant completed them, with breaks in between. Experiment 1 (1 to 4): the 266 test trials were randomly split into three blocks of 72 and one of 50, so the number does not mark a type of trial. Experiment 2 (1 or 2): 1 = trials specific to the participant's condition, 2 = the same close proportions, close numerators trials for everyone. Practice trials came first and are also labeled 1; use `prac_test` to separate them |
 | `prac_test` | `practice` or `test` |
 | `trial_index` | Position of the trial in the jsPsych timeline, which also counts instruction and blank screens |
 | `left_stim`, `right_stim` | Left and right array, written as target dots, underscore, other dots (e.g., `21_24`) |

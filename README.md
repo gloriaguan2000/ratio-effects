@@ -43,6 +43,6 @@ Rendering takes a few minutes because the mixed-effects models are fit from scra
 
 ## Notes on the materials
 
-- The experiments ran on Pavlovia and were launched from a Qualtrics consent form, which passed the participant ID and, in Experiment 2, the condition (`version`, 0 to 3) in the URL. The SONA credit link was removed from the Experiment 2 code.
-- In Experiment 1, the confidence probes were indexed incorrectly, so the number of probes varied across participants (see the Procedure section of the manuscript). The code is shared as it was run.
-- The stimulus lists were sampled randomly without a fixed seed. Rerunning the creation scripts gives new lists; `trial_list.csv` is the list that was used.
+- The experiments ran on Pavlovia and were launched from a Qualtrics consent form, which passed the participant IDs and, in Experiment 2, the condition (`version`, 0 to 3) in the URL. The SONA credit link was removed from the Experiment 2 code.
+- In Experiment 1, the confidence probes were indexed incorrectly, so the number of probes varied across participants (see the Procedure section of the manuscript). The shared code still contains this error, so that it matches how the data were collected.
+- The test trials were sampled randomly without a fixed seed, so rerunning the creation scripts gives a different list. `trial_list.csv` is the list used in both experiments.
