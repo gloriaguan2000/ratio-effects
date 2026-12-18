@@ -546,7 +546,7 @@ As pre-registered, all analyses used mixed effects models with random intercepts
 
 ### Transparency and Openness
 
-The sample size, design, hypotheses, and analysis plan were pre-registered (https://osf.io/9z2xj/overview). All stimuli, materials, data, and analysis scripts are publicly available (https://osf.io/9z2xj/overview). Participants provided informed consent and the study was approved by the Rutgers University Institutional Review Board (Pro2023001930).
+The sample size, design, hypotheses, and analysis plan were pre-registered (https://osf.io/9z2xj/overview). All stimuli, materials, data, and analysis scripts for both experiments are publicly available (https://github.com/gloriaguan2000/ratio-effects). Participants provided informed consent and the study was approved by the Rutgers University Institutional Review Board (Pro2023001930).
 
 ## Results
 
@@ -817,7 +817,7 @@ We excluded individual trials with reaction times below 200 ms or above 10,000 m
 
 ### Transparency and Openness
 
-The sample size, design, hypotheses, and analysis plan were pre-registered (https://osf.io/72kfz/). Participants provided informed consent and the study was approved by the Rutgers University Institutional Review Board (Pro2023001930).
+The sample size, design, hypotheses, and analysis plan were pre-registered (https://osf.io/72kfz/). Stimuli, materials, data, and analysis scripts are available in the same repository as Experiment 1. Participants provided informed consent and the study was approved by the Rutgers University Institutional Review Board (Pro2023001930).
 
 ## Results
 

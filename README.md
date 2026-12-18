@@ -16,7 +16,7 @@ In two experiments, adults judged which of two dot arrays had the larger proport
 | `data/` | De-identified trial data and demographics for both experiments, with a [codebook](data/CODEBOOK.md) |
 | `analysis/RatioEffects_manuscript.qmd` | The manuscript with all analysis code; every reported statistic, table, and figure is computed here |
 | `analysis/bibliography.bib`, `analysis/_extensions/` | References and the apaquarto template used for rendering |
-| `materials/experiment1/`, `materials/experiment2/` | jsPsych code and trial lists for each experiment |
+| `materials/experiment1/`, `materials/experiment2/` | jsPsych code, trial lists, and dot images for each experiment (the images are the same in both) |
 | `materials/stimulus_creation/` | Scripts and lists used to create the stimuli |
 
 ## Reproducing the results
