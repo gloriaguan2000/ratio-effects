@@ -15,7 +15,7 @@ author:
         region: NJ
         country: USA
         postal-code: "08854"
-    roles: [data curation, formal analysis, investigation, methodology, writing]
+    roles: [data curation, formal analysis, investigation, methodology, visualization, writing]
   - name: Michelle A. Hurst
     corresponding: true
     orcid: 0000-0001-6076-334X
@@ -23,7 +23,7 @@ author:
     affiliations:
       - ref: id1
       - name: Rutgers Center for Cognitive Science
-    roles: [conceptualization, data curation, formal analysis, funding acquisition, investigation, methodology, resources, writing]
+    roles: [conceptualization, data curation, formal analysis, funding acquisition, investigation, methodology, resources, writing, editing]
 author-note:
   disclosures:
     study-registration: ~
