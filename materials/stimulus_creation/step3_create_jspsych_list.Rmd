@@ -1,0 +1,39 @@
+---
+title: "Creating jsPsych Stim List"
+output: html_notebook
+---
+
+This markdown file will read a stim_list csv file (particularly the one involved in a match to sample task) and create the js file that is used by jsPsych.
+
+```{r}
+library(tidyverse)
+library(readxl)
+library(jsonlite)
+```
+
+Reading in the excel file
+```{r}
+stim_list <- read_csv("trial_list.csv")
+```
+
+Turning into the json object and exporting to a .js file
+```{r}
+json_data <- lapply(1:nrow(stim_list), function(i) {
+  row <- stim_list[i, ]
+  json_object <- toJSON(list(
+    right = row$right_item,
+    left = row$left_item,
+    num_congru = row$num_congru,
+    ratio_category = row$ratio_category
+  ), auto_unbox = TRUE)
+  
+  json_object <- gsub('"([^"]+)":', '\\1:', json_object)
+  
+  return(json_object)
+})
+
+json_array <- paste(json_data, collapse = ",\n")
+
+write(paste0("[", json_array, "]"), "stimuli_test-trial-list.js")
+```
+

@@ -1,0 +1,1635 @@
+---
+title: "In-the-moment or persistent? Signal Strength and Strategy Use in Proportional Reasoning"
+shorttitle: "Signal Strength and Strategy Use"
+author:
+  - name: Xinyi (Gloria) Guan
+    corresponding: false
+    orcid: 0009-0002-4376-6551
+    email: xg231@psych.rutgers.edu
+    affiliations:
+      - id: id1
+        name: Rutgers University, New Brunswick
+        department: Department of Psychology
+        address: 152 Frelinghuysen
+        city: Piscataway
+        region: NJ
+        country: USA
+        postal-code: "08854"
+    roles: [data curation, formal analysis, investigation, methodology, writing]
+  - name: Michelle A. Hurst
+    corresponding: true
+    orcid: 0000-0001-6076-334X
+    email: michelle.hurst@rutgers.edu
+    affiliations:
+      - ref: id1
+      - name: Rutgers Center for Cognitive Science
+    roles: [conceptualization, data curation, formal analysis, funding acquisition, investigation, methodology, resources, writing]
+author-note:
+  disclosures:
+    study-registration: ~
+    data-sharing: ~
+    related-report: ~
+    conflict-of-interest: ~
+    financial-support: ~
+    gratitude: ~
+    authorship-agreements: ~
+abstract: "Children and adults both make systematic errors with proportional reasoning, where numerator magnitudes interfere with proportional responding. We ask whether this numerator interference reflects in-the-moment competition between two signals whose strength varies across trials and/or a strategy that persists once adopted. In two experiments, adults judged which of two dot arrays had the larger proportion of a target color, and we indexed each signal's discriminability by the ratio between the two numerators and the ratio between the two proportions. In Experiment 1 (N = 124), the two signals independently predicted accuracy: on incongruent trials, more discriminable numerators lowered accuracy whereas more discriminable proportions raised it. Moreover, errors on incongruent trials were fast and made with higher confidence than correct responses, consistent with numerator-driven responding. In Experiment 2 (N = 400), signal discriminability was manipulated between subjects in the first block, followed by a block of identical trials for all participants. Discriminability shaped Block 1 performance, but we found no evidence that it carried over to Block 2. Exploratory drift diffusion modeling showed that conflict slowed evidence accumulation, both for participants who mostly followed the proportion and for those who mostly followed the numerator, and that numerator discriminability shaped drift rate in Block 1. Numerator interference thus appears to depend largely on the relative in-the-moment strength of the signals on the current trial, with the potential for individual differences."
+keywords: [proportional reasoning, numerator interference, strategy use, discriminability]
+floatsintext: true
+bibliography: bibliography.bib
+format:
+  apaquarto-docx:
+    number-sections: true
+---
+
+```{r packages}
+#| include: false
+library(tidyverse)
+library(lmerTest)
+library(papaja)
+library(knitr)
+library(flextable)
+library(diptest)
+```
+
+```{r global-options}
+#| include: false
+opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
+```
+
+```{r helpers}
+#| include: false
+# Formats a number with a fixed number of decimals, e.g. num(19.296) gives "19.30"
+num <- function(x, digits = 2) sprintf(paste0("%.", digits, "f"), x)
+# Adds "*p*" to a formatted p value: "< .001" becomes "*p* < .001", ".038" becomes "*p* = .038"
+p_txt <- function(p_string) paste0("*p* ", ifelse(grepl("^[<>]", p_string), p_string, paste("=", p_string)))
+# Formats odds ratios with more decimals for smaller values (1 decimal from 10, 2 from .1, 3 from .01, else 4)
+or_fmt <- function(odds_ratio) sprintf("%.*f", 4 - findInterval(odds_ratio, c(.01, .1, 10)), odds_ratio)
+
+# Pulls one fixed effect from a model and formats every statistic we report for it.
+# lmer models (lmerTest) give Satterthwaite df and p; glmer models give Wald z and p.
+apa_term <- function(model, term) {
+  coefs <- coef(summary(model))[term, ]
+  df <- if (length(coefs) == 5) coefs[["df"]] else Inf
+  ci <- coefs[[1]] + c(-1, 1) * qt(.975, df) * coefs[[2]]
+  list(
+    b = apa_num(coefs[[1]]), se = apa_num(coefs[[2]]), ci = apa_confint(ci),
+    or = or_fmt(exp(c(coefs[[1]], ci))), df = apa_df(df),
+    stat = apa_num(coefs[[length(coefs) - 1]]), p = apa_p(coefs[[length(coefs)]])
+  )
+}
+# Table cell "OR [95% CI]" from the output of apa_term()
+or_ci <- function(term_stats) sprintf("%s [%s, %s]", term_stats$or[1], term_stats$or[2], term_stats$or[3])
+# In-text result for a logistic (accuracy) model term
+rep_bin <- function(model, term) {
+  term_stats <- apa_term(model, term)
+  sprintf(
+    "*b* = %s, *SE* = %s, OR = %s, 95%% CI [%s, %s], *z* = %s, %s",
+    term_stats$b, term_stats$se, term_stats$or[1], term_stats$or[2], term_stats$or[3],
+    term_stats$stat, p_txt(term_stats$p)
+  )
+}
+# In-text result for a linear (RT, confidence, drift rate) model term
+rep_lin <- function(model, term) {
+  term_stats <- apa_term(model, term)
+  sprintf(
+    "*b* = %s, *SE* = %s, 95%% CI %s, *t*(%s) = %s, %s",
+    term_stats$b, term_stats$se, term_stats$ci, term_stats$df, term_stats$stat, p_txt(term_stats$p)
+  )
+}
+# In-text result for a t.test(), optionally followed by Cohen's d
+rep_t <- function(t_test, cohens_d = NULL) {
+  text <- sprintf("*t*(%s) = %s, %s", num(t_test$parameter, 0), num(t_test$statistic), p_txt(apa_p(t_test$p.value)))
+  if (!is.null(cohens_d)) text <- paste0(text, ", *d* = ", num(cohens_d))
+  text
+}
+
+# Cohen's d for paired values: mean difference divided by the SD of the differences
+cohen_d <- function(x1, x2) mean(x1 - x2) / sd(x1 - x2)
+# Half-width, lower and upper bound of a t-based 95% CI around a mean (error bars in figures)
+ci_half <- function(x) qt(.975, length(x) - 1) * sd(x) / sqrt(length(x))
+ci_lo <- function(x) mean(x) - ci_half(x)
+ci_hi <- function(x) mean(x) + ci_half(x)
+# Mean-centers a variable: subtracts its mean, so 0 becomes the average.
+# Used inside model formulas, e.g. glmer(correct ~ ctr(congru) * ctr(ratio_nums), data = d),
+# so the mean is always taken from the data that model is fit on.
+ctr <- function(x) x - mean(x)
+# "M (SD)" of a vector; fmt is the function that formats each number, e.g. \(y) num(y, 0)
+msd <- function(x, fmt) sprintf("%s (%s)", fmt(mean(x, na.rm = TRUE)), fmt(sd(x, na.rm = TRUE)))
+# Shared APA styling for flextable tables
+ft_apa <- function(ft) {
+  ft |>
+    theme_apa() |>
+    fontsize(size = 10, part = "all") |>
+    line_spacing(space = 1, part = "all")
+}
+
+race_labels <- c(
+  "Asian" = "Asian",
+  "White" = "White",
+  "Hispanic or Latino/Latina/Latine" = "Hispanic or Latine",
+  "Black or African American" = "Black or African American",
+  "Another option not listed here:" = "another option not listed",
+  "American Indian or Alaskan Native" = "American Indian or Alaska Native",
+  "Native Hawaiian or Other Pacific Islander" = "Native Hawaiian or Other Pacific Islander"
+)
+
+gender_labels <- c(
+  "female" = "women", "f" = "women", "woman" = "women", "women" = "women",
+  "female1" = "women", "cis-woman" = "women", "female/woman" = "women", "woman/female" = "women",
+  "male" = "men", "m" = "men", "males" = "men", "man" = "men", "cisgender male" = "men",
+  "non-binary" = "non-binary",
+  "genderqueer" = "another response",
+  "n/a" = "not reported"
+)
+
+# Computes every demographic number reported in a Participants section.
+# Input: the demographics file and the IDs of the analyzed sample.
+# Output: a list (age M, SD, min, max; gender counts; race sentence and percentages),
+# used in the text as e.g. `r num(e1_demo$age_M)`.
+summarise_demo <- function(demographics, ids) {
+  demo <- demographics |>
+    filter(sub_id %in% ids) |>
+    mutate(
+      gender = if_else(is.na(gender), "not reported", gender_labels[gender]),
+      race = case_when(
+        is.na(race_ethnicity) ~ "did not report",
+        str_detect(race_ethnicity, ",") ~ "more than one category",
+        TRUE ~ race_labels[race_ethnicity]
+      )
+    )
+  race_pct <- 100 * prop.table(table(demo$race))
+  race_shown <- intersect(unname(race_labels), demo$race)
+  list(
+    age_M = mean(demo$age, na.rm = TRUE),
+    age_SD = sd(demo$age, na.rm = TRUE),
+    age_min = min(demo$age, na.rm = TRUE),
+    age_max = max(demo$age, na.rm = TRUE),
+    n_women = sum(demo$gender == "women"),
+    n_men = sum(demo$gender == "men"),
+    n_nb = sum(demo$gender == "non-binary"),
+    n_gender_other = sum(demo$gender == "another response"),
+    n_gender_na = sum(demo$gender == "not reported"),
+    race_text = combine_words(paste0(num(race_pct[race_shown]), "% ", race_shown)),
+    pct_multi = race_pct[["more than one category"]],
+    pct_race_na = race_pct[["did not report"]]
+  )
+}
+```
+
+```{r shared-labels}
+#| include: false
+cond_label <- c(
+  num_easy  = "Close Proportions, Far Numerators",
+  both_easy = "Far Proportions, Far Numerators",
+  both_hard = "Close Proportions, Close Numerators",
+  prop_easy = "Far Proportions, Close Numerators"
+)
+cond_ids <- set_names(names(cond_label))
+
+# Adds the two Block 1 discriminability codes (1 = far, 0 = close) implied by each condition
+e2_disc <- function(data) {
+  data |> mutate(
+    num_disc = as.numeric(version %in% c("both_easy", "num_easy")),
+    prop_disc = as.numeric(version %in% c("both_easy", "prop_easy"))
+  )
+}
+
+cond_short <- c(
+  both_hard = "CP, CN",
+  both_easy = "FP, FN",
+  prop_easy = "FP, CN",
+  num_easy  = "CP, FN"
+)
+
+# Condition code to full label, in display order (for figures)
+lab_cond <- function(version) factor(cond_label[version], levels = cond_label)
+# Trial type code to legend label (for figures)
+lab_cong <- function(num_congru) {
+  factor(
+    num_congru, c("congru", "incongru"),
+    c("Numerator congruent", "Numerator incongruent")
+  )
+}
+# Response accuracy to legend label (for figures)
+lab_acc <- function(correct) factor(correct, c(TRUE, FALSE), c("Correct", "Incorrect"))
+# Experiment 2 block to facet label (for figures)
+lab_blk <- function(block) {
+  factor(
+    block, c("1", "2"),
+    c("Block 1 (condition-specific trials)", "Block 2 (identical trials for all)")
+  )
+}
+
+cong_cols <- c("Numerator congruent" = "#E87070", "Numerator incongruent" = "#6A9EC2")
+acc_cols <- c("Correct" = "#3F7D58", "Incorrect" = "#7B5BA6")
+
+base_theme <- theme_classic(12) +
+  theme(
+    strip.background = element_blank(),
+    strip.placement = "outside",
+    strip.text = element_text(face = "bold"),
+    legend.position = "bottom",
+    legend.title = element_blank()
+  )
+```
+
+```{r e1-load-data}
+#| include: false
+e1_task_data <- read_csv("../data/E1_trial_data.csv", show_col_types = FALSE) |>
+  rename(sub_id = qualtrics_id)
+
+e1_demographics <- read_csv("../data/E1_demographics.csv", show_col_types = FALSE) |>
+  rename(sub_id = qualtrics_id)
+```
+
+```{r e1-exclusions}
+#| include: false
+e1_test_all <- e1_task_data |> filter(prac_test == "test")
+
+e1_n_start <- n_distinct(e1_task_data$sub_id)
+
+e1_exclu_attention_no <- e1_task_data |>
+  filter(attention == "No") |>
+  pull(sub_id)
+
+e1_exclu_too_many_rt <- e1_test_all |>
+  group_by(sub_id) |>
+  summarise(prop_exclu = mean(rt < 200 | rt > 10000), .groups = "drop") |>
+  filter(prop_exclu > .5) |>
+  pull(sub_id)
+
+e1_exclu_age <- e1_demographics |>
+  filter(age < 18) |>
+  pull(sub_id)
+
+e1_kept <- e1_test_all |>
+  filter(!sub_id %in% c(e1_exclu_attention_no, e1_exclu_too_many_rt, e1_exclu_age))
+
+e1_n_trials_exclu <- sum(e1_kept$rt < 200 | e1_kept$rt > 10000)
+e1_pct_trials_exclu <- e1_n_trials_exclu / nrow(e1_kept) * 100
+
+e1_data_org <- e1_kept |>
+  filter(rt >= 200, rt <= 10000) |>
+  mutate(acc = as.numeric(correct), congru = as.numeric(num_congru == "congru"))
+
+e1_n_final <- n_distinct(e1_data_org$sub_id)
+```
+
+```{r e1-demographics}
+#| include: false
+e1_demo <- summarise_demo(e1_demographics, e1_data_org$sub_id)
+```
+
+```{r e1-stimulus-descriptives}
+#| include: false
+e1_stim <- e1_kept |> distinct(left_stim, right_stim, .keep_all = TRUE)
+
+e1_n_congruent <- sum(e1_stim$num_congru == "congru")
+e1_n_incongruent <- sum(e1_stim$num_congru == "incongru")
+
+e1_single_colour <- c(
+  e1_stim$left_num, e1_stim$left_other,
+  e1_stim$right_num, e1_stim$right_other
+)
+e1_total_dots <- c(
+  e1_stim$left_num + e1_stim$left_other,
+  e1_stim$right_num + e1_stim$right_other
+)
+e1_props <- c(e1_stim$prop_left, e1_stim$prop_right)
+
+e1_dot_min <- min(e1_single_colour)
+e1_dot_max <- max(e1_single_colour)
+e1_tot_min <- min(e1_total_dots)
+e1_tot_max <- max(e1_total_dots)
+e1_prop_min <- min(e1_props)
+e1_prop_max <- max(e1_props)
+
+e1_rn_min <- min(e1_stim$ratio_nums)
+e1_rn_max <- max(e1_stim$ratio_nums)
+e1_rp_min <- min(e1_stim$ratio_props)
+e1_rp_max <- max(e1_stim$ratio_props)
+e1_r_ratios <- cor(e1_stim$ratio_nums, e1_stim$ratio_props)
+# Correlation between the two ratios within one trial type
+e1_r_ratios_by <- function(trial_type) with(filter(e1_stim, num_congru == trial_type), cor(ratio_nums, ratio_props))
+e1_r_ratios_con <- e1_r_ratios_by("congru")
+e1_r_ratios_inc <- e1_r_ratios_by("incongru")
+
+# Probes administered per participant: counted before trial-level RT exclusions
+e1_conf_per_sub <- e1_kept |>
+  group_by(sub_id) |>
+  summarise(n = sum(!is.na(confidence)), .groups = "drop")
+e1_conf_median <- median(e1_conf_per_sub$n)
+e1_conf_M <- mean(e1_conf_per_sub$n)
+e1_conf_min <- min(e1_conf_per_sub$n)
+e1_conf_max <- max(e1_conf_per_sub$n)
+```
+
+```{r e2-load-data}
+#| include: false
+e2_task_data <- read_csv("../data/E2_trial_data.csv", show_col_types = FALSE) |>
+  rename(sub_id = qualtrics_id) |>
+  mutate(block = as.character(block))
+
+e2_demographics <- read_csv("../data/E2_demographics.csv", show_col_types = FALSE) |>
+  rename(sub_id = qualtrics_id)
+```
+
+```{r e2-exclusions}
+#| include: false
+e2_test_all <- e2_task_data |> filter(prac_test == "test")
+
+e2_n_start <- n_distinct(e2_task_data$sub_id)
+
+e2_exclu_attention_no <- e2_task_data |>
+  filter(attention == "No") |>
+  pull(sub_id) |>
+  unique()
+e2_exclu_attention_na <- e2_task_data |>
+  filter(is.na(attention)) |>
+  pull(sub_id) |>
+  unique()
+
+e2_exclu_too_many_rt <- e2_test_all |>
+  group_by(sub_id) |>
+  summarise(prop_exclu = mean(rt < 200 | rt > 10000), .groups = "drop") |>
+  filter(prop_exclu > .5) |>
+  pull(sub_id)
+
+e2_exclu_age <- e2_demographics |>
+  filter(age < 18) |>
+  pull(sub_id)
+
+e2_excluded_subs <- c(
+  e2_exclu_attention_no, e2_exclu_too_many_rt, e2_exclu_age,
+  e2_exclu_attention_na
+) |> unique()
+
+e2_n_exclu_attention_no <- length(e2_exclu_attention_no)
+e2_n_exclu_rt <- length(setdiff(e2_exclu_too_many_rt, e2_exclu_attention_no))
+e2_n_exclu_attention_na <- length(setdiff(e2_exclu_attention_na, c(e2_exclu_attention_no, e2_exclu_too_many_rt)))
+
+e2_kept <- e2_test_all |> filter(!sub_id %in% e2_excluded_subs)
+
+e2_n_trials_exclu <- sum(e2_kept$rt < 200 | e2_kept$rt > 10000)
+e2_pct_trials_exclu <- e2_n_trials_exclu / nrow(e2_kept) * 100
+
+e2_data_org <- e2_kept |>
+  filter(rt >= 200, rt <= 10000) |>
+  mutate(acc = as.numeric(correct), congru = as.numeric(num_congru == "congru")) |>
+  e2_disc()
+
+e2_n_final <- n_distinct(e2_data_org$sub_id)
+
+e2_n_cond <- e2_data_org |>
+  distinct(sub_id, version) |>
+  count(version) |>
+  deframe()
+```
+
+```{r e2-demographics}
+#| include: false
+e2_demo <- summarise_demo(e2_demographics, e2_data_org$sub_id)
+```
+
+```{r e2-design-descriptives}
+#| include: false
+e2_ranges_b1 <- e2_kept |>
+  filter(block == "1") |>
+  group_by(version) |>
+  summarise(
+    rn_min = min(ratio_nums), rn_max = max(ratio_nums),
+    rp_min = min(ratio_props), rp_max = max(ratio_props), .groups = "drop"
+  )
+e2_ranges_b2 <- e2_kept |>
+  filter(block == "2") |>
+  summarise(
+    rn_min = min(ratio_nums), rn_max = max(ratio_nums),
+    rp_min = min(ratio_props), rp_max = max(ratio_props)
+  )
+
+# Block 1 range of one ratio in one condition as text; ratio is "rn" (numerators) or "rp" (proportions)
+e2_rng <- function(condition, ratio) {
+  row <- e2_ranges_b1[e2_ranges_b1$version == condition, ]
+  sprintf("%s to %s", num(row[[paste0(ratio, "_min")]]), num(row[[paste0(ratio, "_max")]]))
+}
+
+e2_conf_rate <- mean(!is.na(e2_data_org$confidence)) * 100
+```
+
+```{r e2-block-data}
+#| include: false
+e2_data_b1 <- e2_data_org |> filter(block == "1")
+e2_data_b2 <- e2_data_org |> filter(block == "2")
+```
+
+
+# Introduction
+
+When navigating the world, there are often many pieces of information that we can attend to simultaneously, which sometimes converge toward the same decision and sometimes compete. For instance, when comparing two possible policies, where policy A will save 80 out of 1,000 animals in sanctuary A (8%) and policy B, 10 out of 100 animals in sanctuary B (10%), policy A will save numerically more animals, but policy B will save proportionally more animals. If aiming for overall efficiency of the program, one might implement policy B because 10% > 8%. However, if maximizing the number of animals saved, regardless of efficiency, then one might implement policy A because it will save 80 animals as compared to 10 animals. In this case, absolute quantitative information contained within the component parts competes with the relational information abstracted from the combination of parts and wholes. Substantial prior work has investigated people's decisions in these kinds of cases, both when there is no objectively correct response [e.g., @bartels2006; @hurst2020] and when the context or instructions explicitly require use of either the absolute information or the relational information to be correct [e.g., @boyer2008; @hurst2023; @fabbri2012]. However, this work typically focuses only on people's choices on average, without considering how the problem-level features of the quantitative information might guide people's choices in the moment. Moreover, decades of theoretically rich research in numerical cognition [@feigenson2004; @gallistel2000; @cantlon2009; @odic2018] provide very specific predictions about *how* the problem-level quantitative features might impact performance but have typically neglected considering multiple quantitative signals simultaneously. In the current study, we investigate how the relative weighting of the absolute quantitative information and the proportional information depends on the problem-level discriminability of each quantitative feature.
+
+Prior work has shown that numerator information interferes with proportion [@boyer2008; @hurst2023]. When asked to compare two proportions, such as which of two stimuli has the larger proportion of target-colored dots, people are often drawn to the numerator, the absolute number of target-colored dots, instead of the actual proportion. For example, when choosing which of two dot arrays has the larger proportion of blue dots, someone comparing 19 blue out of 25 dots (a proportion of .76) with 29 blue out of 67 dots (a proportion of .43) may select the second array simply because it contains more blue dots in absolute number, even though the first has the larger proportion [@fabbri2012; @hurst2026; @hurst2024]. This same pattern is found in early elementary school aged children, such that they tend to respond to the larger numerator option, even when the actual proportion is smaller [@boyer2008; @hurst2019; @jeong2007]. The typical operationalization of this effect is to separate experiment trials into numerator congruent trials (2 out of 3 vs. 7 out of 9) and numerator incongruent trials (2 out of 3 vs. 4 out of 9), with the difference being whether the larger numerator aligns with the larger proportion or whether it does not [@fabbri2012; @hurst2024]. In the current literature, numerator interference is typically determined by comparing types of trials, dichotomously categorizing the larger numerator as consistent or inconsistent with the larger proportion. However, this approach neglects the continuous nature of the quantitative signals, where the relative size on each trial may come into play beyond the simple dichotomization of trial type.  
+
+One way to conceptualize the strength of a signal is through its discriminability. That is, how easily two magnitudes can be told apart. This idea is well established for absolute number in the study of the approximate number system (ANS), where discriminability is governed by Weber's law: the discriminability between two stimuli is determined by the ratio of the intensities rather than their absolute difference. For example, 10 vs. 15 and 20 vs. 25 differ by the same absolute amount, but 10 vs. 15 (a ratio of 1.5) is easier to discriminate than 20 vs. 25 (a ratio of 1.25) [@odic2018b; @odic2013]. This ratio effect on nonverbal absolute number discrimination has been found across species, cultures, and development [@feigenson2004; @odic2018; @cantlon2009; @cantlon2006; @halberda2012; @odic2013].
+
+Although less extensively studied, there is also evidence that discriminating proportions and ratios is dependent on the ratio between the magnitudes. Six-month-old infants can discriminate two ratios that differ by a factor of 2 (2:1 vs. 4:1) but not two that differ by a factor of 1.5 (2:1 vs. 3:1) [@mccrink2007]. Systematic research from preschool to adulthood also found that proportion discrimination is ratio dependent, with accuracy increasing as the ratio between the two proportions grows, following Weber's law [@park2021; @qu2024].
+
+Notably, however, in visually presented part-whole proportions, such as a cluster of intermixed blue and orange dots, there is necessarily information about absolute quantities available in addition to the proportional quantity, and this absolute information might be automatically encoded as part of the proportional reasoning process [@alonso-diaz2018; @hollands2000]. Importantly, although existing literature points to the importance of ratio for determining the discriminability of both absolute quantities and proportional quantities, no prior work has quantified the discriminability of the numerator and the proportion as continuous signals within the same task.
+
+At least two accounts could explain why the numerator interferes with proportion judgments, and they differ in whether the interference is set by the current trial (in-the-moment) or by a strategy that, once adopted, persists across trials (persistent). On the one hand, both the numerator and the proportion may be tracked in a bottom-up perceptual way, as two signals automatically extracted in the moment. Prior work has suggested that number is tracked as part of the proportional reasoning process, and so both the numerator and the proportion are attended to and used [@alonso-diaz2018]. Furthermore, @hollands2000 and @qu2024 both argue that proportion is computed from the absolute quantities, and so the magnitude of the absolute quantities may contribute to the encoding and computation of the relational information. There is also evidence that both number interferes with proportion and proportion interferes with number [@hurst2023], and this cross-interference might also indicate some kind of bottom-up processing. Although these lines of work hint at the possibility that the numerator and the proportion are both perceptually involved in the moment of making decisions about proportion, they have not fully specified how the two signals work together.
+
+One possibility is that, if over-weighting the numerator is a strategy people can opt to use, potentially because the numerator is an easier signal to extract or because it is more salient, then the strategy may persist beyond the conditions that prompted it. That is, regardless of whether there are perceptual, bottom-up drivers of discriminability, people may adopt a numerator driven strategy that is robust to trial-level variability. Prior work has shown that labeling equivalent non-symbolic proportions in different ways changes how much the numerator interferes on subsequent, novel items even though the displays are identical across conditions [@hurst2019], and which strategy people use varies systematically with the format in which a proportion is presented and how it is arranged in space [@hurst2026; @hurst2024]. Similarly, order effects between discrete and continuous stimuli suggest that people can shift between strategies: experience with continuous proportions reduced some children's subsequent reliance on number in discrete problems [@boyer2015; @hurst2018attending]. Finally, @abreu-mendoza2023 examined individual differences in middle-school students' proportion comparisons and identified distinct strategy profiles, including a group who consistently chose the option with more segments, which suggests that these individual differences might exist at a strategy level, rather than reflecting an in-the-moment sensitivity to the continuous signals. In each of these cases, however, what changed was the format of the stimulus, the language used to describe it, or the person, rather than how discriminable the signals were within a fixed format. The present study takes seriously the perceptual signal discrimination account, and aims to test whether signal strength can be a factor that influences more sustained strategy use.
+
+## Current Study
+
+In the current study, we quantify the discriminability of the numerator and the proportion by investigating ratio-determined discriminability, as established in classic work on the approximate number system, in a discrete proportion comparison task. We operationalize the strength of each signal as the ratio between the relevant magnitudes: the ratio between the two numerators and the ratio between the two proportions, each indexing the discriminability of their respective quantitative signal [@odic2018; @park2021; @qu2024]. Across two experiments, we treat the numerator and the proportion as two competing signals and ask how the discriminability of each shapes performance, and whether its influence is confined to the current trial or induces a lasting shift in strategy and/or sensitivity.
+
+In Experiment 1, we target three research questions all related to the relations between the numerator information and the proportional information. First, we ask whether people's sensitivity to absolute numerical information and relative proportional information is ratio dependent and aim to characterize the relative impact of each on performance. Following prior work, we expect to replicate lower accuracy on incongruent than on congruent trials. Importantly, however, if people consistently attend to both quantities, then the ratio between the two numerators and the ratio between the two proportions should also relate to accuracy as continuous factors. Second, we use reaction time to investigate whether the conflict between number and proportion requires inhibition. If yes, then we expect incongruent trials to take longer than congruent trials. Further, we expect errors on incongruent trials to be fast errors. Third, we ask whether people are, at least at some level, aware of the conflict between the two signals. If so, we would expect self-reported confidence to be lower when the numerator and proportion conflict.
+
+In Experiment 2, we test whether these trial-level effects replicate in a between-subjects design and whether they lead to sustained strategy change. In Block 1, participants were randomly assigned to one of four conditions crossing the discriminability of the numerator with the discriminability of the proportion (Close Proportions, Far Numerators; Far Proportions, Far Numerators; Close Proportions, Close Numerators; Far Proportions, Close Numerators), where discriminability is set by the ratio between the two magnitudes being compared. In Block 2, all participants completed the same trials, corresponding to those from the Close Proportions, Close Numerators condition. Block 1 therefore provides a between-subjects test of the same questions asked within subjects in Experiment 1. Block 2 asks whether local experience with different levels of difficulty and discriminability can induce a persistent shift in people's strategies by testing whether performance on the identical Block 2 trials depends on Block 1 experience. For example, do participants who had highly discriminable numerators in Block 1 (Close Proportions, Far Numerators) continue to show more numerator interference in Block 2 than those who had more discriminable proportions and less discriminable numerators (Far Proportions, Close Numerators)? If the balance between the two signals is set in the moment, Block 2 performance should not depend on Block 1 condition; if a block of experience instead induces a strategy that persists, it should.
+
+# Experiment 1
+
+## Method
+
+### Participants
+
+We analyzed data from `r e1_n_final` adults (*M*~age~ = `r num(e1_demo$age_M)` years, *SD* = `r num(e1_demo$age_SD)`, range `r e1_demo$age_min` to `r e1_demo$age_max`; `r e1_demo$n_women` women, `r e1_demo$n_men` men, `r e1_demo$n_nb` non-binary, `r e1_demo$n_gender_na` not reported). Participants were recruited through the Rutgers University Psychology Department SONA participant pool and received course credit for participation. The study lasted approximately 15 minutes.
+
+Participants could select more than one racial or ethnic category; those who did are reported as a single group, so the following percentages are mutually exclusive and sum to 100. Our analyzed sample was `r e1_demo$race_text`; `r num(e1_demo$pct_multi)`% selected more than one category and `r num(e1_demo$pct_race_na)`% did not report.
+
+### Stimuli and materials
+
+Stimuli images were sets of intermixed orange and blue dots on a grey background created using lab designed Python scripts. The radius of each dot was fixed at 12 pixels, with a minimum gap of 10 pixels between dots. Dots were randomly placed on a 400 x 600 pixel bounding canvas such that the blue and orange dots were randomly interspersed. The number of dots of a single color ranged from `r e1_dot_min` to `r e1_dot_max`, the total number of dots ranged from `r e1_tot_min` to `r e1_tot_max`, and the proportion of dots that were the target color ranged from `r apa_num(e1_prop_min, gt1 = FALSE)` to `r apa_num(e1_prop_max, gt1 = FALSE)`. Because dot size was fixed, cumulative area perfectly covaried with number, such that proportional information could be inferred based on either numerical information or cumulative area.
+
+On each trial, two stimuli were presented simultaneously, one on the left and one on the right side of the screen. Of the 266 proportion comparisons in the test set, `r e1_n_congruent` were numerator congruent, where the stimulus with the larger proportion of the target color also had the larger number of target-colored dots, and `r e1_n_incongruent` were numerator incongruent, where the stimulus with the larger proportion had the smaller number of target-colored dots. For each trial, we calculated the ratio between the two numerators (larger numerator/smaller numerator) and the ratio between the two proportions (larger proportion/smaller proportion) as indicators of the discriminability of each signal. For example, one congruent trial compared 32 of 45 versus 17 of 44 target-colored dots, giving a ratio of numerators of 1.88 and a ratio of proportions of 1.84; one incongruent trial compared 11 of 16 versus 20 of 56 target-colored dots, giving a ratio of numerators of 1.82 and a ratio of proportions of 1.93. Across trials, the ratio between the numerators ranged from `r num(e1_rn_min)` to `r num(e1_rn_max)` and the ratio between the proportions ranged from `r num(e1_rp_min)` to `r num(e1_rp_max)`, and the two were largely independent of one another (*r* = `r apa_num(e1_r_ratios, gt1 = FALSE)` across all trials; *r* = `r apa_num(e1_r_ratios_con, gt1 = FALSE)` within congruent and *r* = `r apa_num(e1_r_ratios_inc, gt1 = FALSE)` within incongruent trials), so that numerator and proportion discriminability varied largely separately across trials (see @fig-stimspace). Which color (orange or blue) was designated as the target color was randomized across participants. We note that we incorrectly described the trials in the pre-registration as evenly split between congruent and incongruent; the realized set (`r e1_n_congruent` congruent, `r e1_n_incongruent` incongruent) is close to but not exactly even, and the reason is geometric: there are fewer possible trials within our overall set size parameters where the numerators and proportions are simultaneously incongruent (i.e., indicating the opposite response) *and* both have large ratio differences (i.e., ratio of numerators and ratio of proportions greater than 2.00) (see upper right quadrant of @fig-stimspace).
+
+::: {#fig-stimspace apa-note="Each point is one trial in the test set, positioned by the two ratios that index how discriminable each signal was on that trial. The two signals varied largely independently. Dashed lines mark the division between close ratios (1.10 to 2.00) and far ratios (above 2.00). Experiment 1 used the full set of trials intermixed and Experiment 2 Block 1 conditions correspond to the quadrants: the upper left quadrant is Close Proportions, Far Numerators; the upper right is Far Proportions, Far Numerators; the lower left is Close Proportions, Close Numerators; and the lower right is Far Proportions, Close Numerators."}
+
+```{r e1-fig-stimspace-plot}
+#| fig-width: 5.5
+#| fig-height: 5
+ggplot(e1_stim, aes(ratio_props, ratio_nums,
+  colour = lab_cong(num_congru),
+  shape = lab_cong(num_congru)
+)) +
+  geom_vline(xintercept = 2, linetype = "dashed", colour = "grey40") +
+  geom_hline(yintercept = 2, linetype = "dashed", colour = "grey40") +
+  geom_point(size = 2, alpha = .8) +
+  scale_colour_manual(values = cong_cols) +
+  scale_shape_manual(values = c(16, 17)) +
+  labs(
+    x = "Ratio between the proportions (larger/smaller)",
+    y = "Ratio between the numerators (larger/smaller)"
+  ) +
+  coord_fixed() +
+  base_theme
+```
+
+Stimulus Space: Numerator and Proportion Ratios Across Test Trials
+
+:::
+
+### Procedure
+
+The task was programmed in jsPsych [@deleeuw2023] and presented to participants via Pavlovia (https://pavlovia.org/). Participants completed 6 practice trials followed by 266 test trials, presented in a random order. On practice trials, participants were given accuracy feedback (i.e., on-screen text indicating whether their response was correct or incorrect). On test trials, participants were not given any feedback. Test trials were divided into four blocks, three of 72 trials and one of 50 trials, with block order randomized across participants. Trial order was randomized both within and across blocks; the blocks carried no experimental manipulation and served only to give participants a break and a marker of their progress.
+
+On each trial, participants were instructed to select the stimulus that contained a higher proportion of the target color. A prompt remained on the screen throughout each trial reading "Which image contains the set of dots with the larger proportion colored [orange or blue]?", with the participant's assigned target color substituted. Participants responded by pressing the left or right arrow key to indicate the left or right stimulus, respectively, and were told to respond as quickly as possible. Stimuli remained visible for 1200 ms and adults could respond while the stimulus was visible, thereby ending the trial before the 1200 ms elapsed, or after.
+
+Confidence was probed on 10 trials from each of eight trial categories, formed by crossing numerator congruency with the four regions of the ratio space, for an intended total of 80 probes per participant. Because of a programming error in how the task indexed these probes, the number administered varied across participants (median = `r num(e1_conf_median, 0)`, *M* = `r num(e1_conf_M, 1)`, range `r e1_conf_min` to `r e1_conf_max`). On probed trials, immediately after responding to the proportion prompt, participants rated their confidence in the judgment they had just made using a continuous slider scale from "Very Unsure" (scored as 0) to "Very Confident" (scored as 100). A blank screen was presented between trials with a duration of 500 ms following trials without a confidence probe and 300 ms following a confidence rating.
+
+After completing the full task, participants were asked whether they were paying attention (multiple choice: yes, sometimes, no), to recall what they were asked to do (free-response), to describe the strategy they used (free-response), and to provide any comments or concerns about the study. The multiple-choice attention question and the open-ended comments/concerns were used to determine whether data needed to be excluded, as described in the Analytical Details. The instruction recall and strategy use open ended questions were collected for exploratory purposes and are not analyzed.
+
+### Analytical Details
+
+All data analyses and visualizations were conducted in R version `r paste(R.version$major, R.version$minor, sep = ".")` [@rcoreteam] using the tidyverse [@wickham2019], lme4 [@bates2015], lmerTest [@kuznetsova2017], and papaja [@aust2026] packages. The manuscript was written as a reproducible report in Quarto [@allaire2025] using Schneider's [-@schneider2026] apaquarto template.
+
+As pre-registered, we excluded individual trials with reaction times below 200 ms or above 10,000 ms (`r e1_n_trials_exclu` trials, `r num(e1_pct_trials_exclu)`%). Participants who completed the entire study were further excluded if they: (a) self-reported not paying attention on the multiple-choice question, (b) required excluding greater than 50% of their trial level data, or (c) reported experiencing substantial technical difficulties on the open-ended question about comments/concerns (e.g., images not loading). No participants met any of these criteria. One of the `r e1_n_start` people who completed the experiment was excluded for being under 18, leaving `r e1_n_final` participants.
+
+As pre-registered, all analyses used mixed effects models with random intercepts for participants. Accuracy models used a binomial linking function and are reported with odds ratios [@muradoglu2023]; reaction time and confidence models were linear, with degrees of freedom estimated using the Satterthwaite approximation [@kuznetsova2017]. Numerator congruency was coded as a binary variable (congruent = 1, incongruent = 0) and mean-centered, so that a positive coefficient indicates higher values on congruent trials. The ratio between the two numerators and the ratio between the two proportions were each centered at their respective means.
+
+### Transparency and Openness
+
+The sample size, design, hypotheses, and analysis plan were pre-registered (https://osf.io/9z2xj/overview). All stimuli, materials, data, and analysis scripts are publicly available (https://osf.io/9z2xj/overview). Participants provided informed consent and the study was approved by the Rutgers University Institutional Review Board (Pro2023001930).
+
+## Results
+
+### Preliminary analyses
+
+```{r e1-prelim-accuracy}
+#| include: false
+# Pre-registered 1: congruency effect; each trial type vs. chance
+e1_q1_congru_model <- glmer(correct ~ ctr(congru) + (1 | sub_id),
+  family = "binomial", data = e1_data_org
+)
+e1_q1_chance_congru <- glmer(correct ~ 1 + (1 | sub_id),
+  family = "binomial",
+  data = filter(e1_data_org, num_congru == "congru")
+)
+e1_q1_chance_incongru <- glmer(correct ~ 1 + (1 | sub_id),
+  family = "binomial",
+  data = filter(e1_data_org, num_congru == "incongru")
+)
+```
+
+Participants were significantly more accurate on numerator congruent trials than numerator incongruent trials, `r rep_bin(e1_q1_congru_model, "ctr(congru)")`, replicating typically reported numerator interference effects (see @tbl-e1-descriptives for descriptives). Performance on congruent trials was significantly above the 50% chance level, `r rep_bin(e1_q1_chance_congru, "(Intercept)")`, and performance on incongruent trials was significantly below chance, `r rep_bin(e1_q1_chance_incongru, "(Intercept)")`, indicating that participants were not guessing but were systematically responding to the numerator signal.
+
+```{r e1-descriptives}
+#| include: false
+e1_sub_overall <- e1_data_org |>
+  group_by(sub_id, num_congru) |>
+  summarise(accuracy = mean(acc), rt = mean(rt), confidence = mean(confidence, na.rm = TRUE), .groups = "drop")
+e1_sub_cells <- e1_data_org |>
+  group_by(sub_id, num_congru, correct) |>
+  summarise(rt = mean(rt), confidence = mean(confidence, na.rm = TRUE), .groups = "drop")
+
+e1_desc_table <- bind_rows(
+  e1_sub_overall |>
+    group_by(num_congru) |>
+    summarise(
+      Response = "All Trials",
+      Accuracy = msd(accuracy, \(y) apa_num(y, gt1 = FALSE)),
+      rt = msd(rt, \(y) num(y, 0)), confidence = msd(confidence, num)
+    ),
+  e1_sub_cells |>
+    group_by(num_congru, correct) |>
+    summarise(
+      Response = if_else(correct[1], "Correct Trials", "Incorrect Trials"), Accuracy = "",
+      rt = msd(rt, \(y) num(y, 0)), confidence = msd(confidence, num), .groups = "drop"
+    ) |>
+    select(-correct)
+) |>
+  arrange(num_congru, Response) |>
+  mutate(Trials = if_else(Response != "All Trials", "", if_else(num_congru == "congru", "Congruent", "Incongruent"))) |>
+  select(Trials, Response, Accuracy, rt, confidence)
+```
+
+```{r}
+#| label: tbl-e1-descriptives
+#| tbl-cap: "Accuracy, Reaction Time, and Confidence in Experiment 1 by Numerator Congruency and Response Accuracy"
+#| apa-note: "Values are means with standard deviations in parentheses, calculated by first computing values for each participant and then computing grand means that weight each participant equally. Accuracy is proportion of trials correct and confidence is a rating between possible values of 0 and 100. Confidence was probed on a subset of trials. Values for all trials give each trial within a participant the same weight (i.e., regardless of accuracy), and the same weight per participant. Because the number of correct vs. incorrect trials varies within and across participants (and in some cases, varies dramatically with participants having no incorrect or correct values), the calculated values for all trials are sometimes outside the range of the values for the correct and incorrect trials separately."
+kable(e1_desc_table, col.names = c("Trial Type", "", "Accuracy", "Reaction time (ms)", "Confidence"))
+```
+
+### Research question 1: Is sensitivity to each signal ratio dependent, and what is the relative impact of each?
+
+```{r e1-rq1-numerators}
+#| include: false
+# Pre-registered 2a: accuracy ~ congruency x numerator ratio
+e1_q2_numerators_model <- glmer(correct ~ ctr(congru) * ctr(ratio_nums) + (1 | sub_id),
+  family = "binomial", data = e1_data_org
+)
+```
+
+To address whether the proportion signal and the numerator signal are both ratio dependent, we first used models predicting accuracy from numerator congruency, the discriminability of the signal, and their interaction, for the numerator signal and the proportion signal separately. First, when including the numerator signal in the model (i.e., ratio between the numerators), we found significant main effects of numerator congruency, `r rep_bin(e1_q2_numerators_model, "ctr(congru)")`, and of the ratio between the numerators, `r rep_bin(e1_q2_numerators_model, "ctr(ratio_nums)")`, and a significant interaction, `r rep_bin(e1_q2_numerators_model, "ctr(congru):ctr(ratio_nums)")`, such that the relation was positive on congruent trials and negative on incongruent trials (@fig-accuracy, left).
+
+```{r e1-rq1-proportions}
+#| include: false
+# Pre-registered 2b: accuracy ~ congruency x proportion ratio
+e1_q2_proportions_model <- glmer(correct ~ ctr(congru) * ctr(ratio_props) + (1 | sub_id),
+  family = "binomial", data = e1_data_org
+)
+```
+
+Similarly, when including the proportion signal (i.e., ratio between the proportions) in the model, we found significant main effects of numerator congruency, `r rep_bin(e1_q2_proportions_model, "ctr(congru)")`, and of the ratio between the proportions, `r rep_bin(e1_q2_proportions_model, "ctr(ratio_props)")`, and a significant interaction, `r rep_bin(e1_q2_proportions_model, "ctr(congru):ctr(ratio_props)")`. This time, the relation was positive for both congruent and incongruent trials, but larger for incongruent trials (@fig-accuracy, right).
+
+```{r e1-rq1-unique}
+#| include: false
+# Pre-registered 2c, 2d: both ratios, within each trial type
+e1_q2c_unique_congru_model <- glmer(correct ~ ctr(ratio_nums) + ctr(ratio_props) + (1 | sub_id),
+  family = "binomial", data = filter(e1_data_org, num_congru == "congru")
+)
+e1_q2c_unique_incongru_model <- glmer(correct ~ ctr(ratio_nums) + ctr(ratio_props) + (1 | sub_id),
+  family = "binomial", data = filter(e1_data_org, num_congru == "incongru")
+)
+```
+
+To examine whether numerator and proportion discriminability each explained unique variance and follow up on the interactions between congruency and signal discriminability found in both cases, we included both predictors in the same model, separately for congruent and incongruent trials. On congruent trials, both the ratio between the numerators and the ratio between the proportions uniquely and positively predicted accuracy: numerators, `r rep_bin(e1_q2c_unique_congru_model, "ctr(ratio_nums)")`; proportions, `r rep_bin(e1_q2c_unique_congru_model, "ctr(ratio_props)")`. On incongruent trials, however, while the ratio between the proportions again positively predicted accuracy, `r rep_bin(e1_q2c_unique_incongru_model, "ctr(ratio_props)")`, the ratio between numerators negatively predicted accuracy, `r rep_bin(e1_q2c_unique_incongru_model, "ctr(ratio_nums)")`.
+
+::: {#fig-accuracy apa-note="Points are the mean accuracy for a single trial, averaged across participants; lines are least-squares fits; the dotted line marks chance. The left panel plots accuracy against the ratio between the numerators and the right panel plots accuracy against the ratio between the proportions, with congruent (red) and incongruent (blue) trials shown together in each panel."}
+
+```{r e1-fig-accuracy-plot}
+#| fig-width: 7
+#| fig-height: 3.6
+e1_acc_plot_df <- e1_data_org |>
+  pivot_longer(c(ratio_nums, ratio_props), names_to = "predictor", values_to = "ratio") |>
+  group_by(left_stim, right_stim, num_congru, predictor, ratio) |>
+  summarise(accuracy = mean(acc), .groups = "drop") |>
+  mutate(
+    congruency = lab_cong(num_congru),
+    predictor = factor(
+      predictor, c("ratio_nums", "ratio_props"),
+      c(
+        "NUMERATOR discriminability",
+        "PROPORTION discriminability"
+      )
+    )
+  )
+
+ggplot(e1_acc_plot_df, aes(ratio, accuracy, colour = congruency)) +
+  geom_hline(yintercept = .5, linetype = "dotted", colour = "grey40") +
+  geom_point(size = 1.1, alpha = .55) +
+  geom_smooth(method = "lm", formula = y ~ x, se = FALSE, linewidth = 1) +
+  scale_colour_manual(values = cong_cols) +
+  facet_wrap(~predictor) +
+  coord_cartesian(ylim = c(0, 1)) +
+  labs(
+    x = "Ratio between the magnitudes being compared (larger/smaller)",
+    y = "Proportion of trials correct"
+  ) +
+  base_theme
+```
+
+Accuracy as a Function of Numerator and Proportion Discriminability by Numerator Congruency
+
+:::
+
+### Research question 2: Does the conflict between two signals require inhibition?
+
+To examine whether the conflict between the two signals requires inhibition, we investigated how latency varied as a function of trial type and participants' accuracy. If conflicting signals require inhibition, then responding should generally be longer on incongruent trials (i.e., where there is conflict) than on congruent trials. However, errors on incongruent trials might be particularly fast errors, if they are the output of quick responding without engaging inhibition (@fig-rtconf, upper panel).
+
+::: {#fig-rtconf apa-note="Violins show the distribution of participant means, smoothed using kernel density estimation, with one mean per participant for each combination of numerator congruency and response accuracy; wider sections indicate that a larger share of participants had means around that value. Points and intervals are the mean and its 95% confidence interval across participants."}
+
+```{r e1-fig-rtconf-plot}
+#| fig-width: 6
+#| fig-height: 6.5
+e1_rtconf_df <- e1_sub_cells |>
+  pivot_longer(c(rt, confidence), names_to = "dv", values_to = "value") |>
+  filter(!is.na(value)) |>
+  mutate(
+    dv = factor(
+      dv, c("rt", "confidence"),
+      c("Reaction time (ms)", "Confidence (0 to 100)")
+    ),
+    congruency = factor(
+      num_congru, c("congru", "incongru"),
+      c("Numerator\ncongruent", "Numerator\nincongruent")
+    ),
+    accuracy = lab_acc(correct)
+  )
+
+ggplot(e1_rtconf_df, aes(congruency, value, fill = accuracy, colour = accuracy)) +
+  geom_violin(
+    alpha = .25, colour = NA, width = .75,
+    position = position_dodge(.8)
+  ) +
+  stat_summary(
+    fun = mean, fun.min = ci_lo, fun.max = ci_hi,
+    geom = "pointrange", size = .45, linewidth = .8,
+    position = position_dodge(.8)
+  ) +
+  scale_fill_manual(values = acc_cols) +
+  scale_colour_manual(values = acc_cols) +
+  facet_wrap(~dv, ncol = 1, scales = "free", strip.position = "left") +
+  labs(x = NULL, y = NULL) +
+  base_theme +
+  theme(panel.grid.major.y = element_line(colour = "grey88", linewidth = .3))
+```
+
+Reaction Time and Confidence by Numerator Congruency and Response Accuracy
+
+:::
+
+```{r e1-rq2-rt-congru}
+#| include: false
+# Pre-registered 3a: RT ~ congruency
+e1_q3_rt_congru_model <- lmer(rt ~ ctr(congru) + (1 | sub_id), data = e1_data_org)
+```
+
+First, we modeled reaction time as a function of numerator congruency and found that participants were significantly slower on numerator incongruent trials than on numerator congruent trials, `r rep_lin(e1_q3_rt_congru_model, "ctr(congru)")`, suggesting that resolving the competition between numerator and proportion information required additional processing time.
+
+```{r e1-rq2-rt}
+#| include: false
+# Pre-registered 3b: RT ~ congruency x accuracy
+e1_q3_rt_congru_acc_model <- lmer(rt ~ ctr(congru) * ctr(acc) + (1 | sub_id), data = e1_data_org)
+```
+
+Second, we added accuracy into the model, modeling reaction time as a function of numerator congruency, accuracy, and their interaction, predicting a significant interaction with faster errors on incongruent trials than congruent trials. We found significant main effects of numerator congruency, `r rep_lin(e1_q3_rt_congru_acc_model, "ctr(congru)")`, and of accuracy, `r rep_lin(e1_q3_rt_congru_acc_model, "ctr(acc)")`, and, importantly, their interaction, `r rep_lin(e1_q3_rt_congru_acc_model, "ctr(congru):ctr(acc)")`.
+
+```{r e1-rq2-pairwise}
+#| include: false
+# Pre-registered 3b follow ups: correct vs. incorrect within trial type
+e1_q3_rt_pairwise_incongru_model <- lmer(rt ~ ctr(acc) + (1 | sub_id), data = filter(e1_data_org, num_congru == "incongru"))
+e1_q3_rt_pairwise_congru_model <- lmer(rt ~ ctr(acc) + (1 | sub_id), data = filter(e1_data_org, num_congru == "congru"))
+```
+
+Follow-up comparisons confirmed that errors on incongruent trials were significantly faster than correct responses, `r rep_lin(e1_q3_rt_pairwise_incongru_model, "ctr(acc)")`, consistent with fast, numerator-driven errors. In contrast, on congruent trials, errors were significantly slower than correct responses, `r rep_lin(e1_q3_rt_pairwise_congru_model, "ctr(acc)")`, suggesting that incorrect responses on congruent trials might have reflected difficulty evaluating the correct response (e.g., due to difficulty discriminating the proportion) rather than impulsive or heuristic-based responding.
+
+```{r e1-rq2-errors}
+#| include: false
+# Pre-registered 3b contrast: errors, congruent vs. incongruent
+e1_q3_rt_errors_model <- lmer(rt ~ ctr(congru) + (1 | sub_id), data = filter(e1_data_org, !correct))
+```
+
+```{r e1-rq2-correct}
+#| include: false
+# Exploratory (not pre-registered): correct trials, congruent vs. incongruent
+e1_q3_rt_correct_model <- lmer(rt ~ ctr(congru) + (1 | sub_id), data = filter(e1_data_org, correct))
+```
+
+Additionally, we compared errors across the two trial types to test whether these fast errors arise from the competition between the two signals rather than from speeded responding in general. Errors on incongruent trials were significantly faster than errors on congruent trials, `r rep_lin(e1_q3_rt_errors_model, "ctr(congru)")`. In contrast, an exploratory comparison that was not pre-registered showed that correct responses were significantly slower on incongruent trials than congruent trials, `r rep_lin(e1_q3_rt_correct_model, "ctr(congru)")`, indicating that resolving the conflict correctly required additional processing time, consistent with a reliance on inhibition.
+
+### Research question 3: Are people aware of the conflict between the two signals?
+
+```{r e1-rq3-confidence}
+#| include: false
+# Pre-registered 4: confidence ~ congruency x accuracy
+e1_conf_data <- filter(e1_data_org, !is.na(confidence))
+e1_q4_full_conf_model <- lmer(confidence ~ ctr(congru) * ctr(acc) + (1 | sub_id), data = e1_conf_data)
+```
+
+To investigate whether people are aware of the conflict between the numerator signal and the proportion signal, we modeled self-reported confidence as a function of numerator congruency, accuracy, and their interaction (@fig-rtconf, lower panel). Contrary to our pre-registered prediction, we found no main effect of numerator congruency, `r rep_lin(e1_q4_full_conf_model, "ctr(congru)")`. However, there was a significant main effect of accuracy, with higher reported confidence on correct responses than incorrect responses, `r rep_lin(e1_q4_full_conf_model, "ctr(acc)")`, and a significant interaction, `r rep_lin(e1_q4_full_conf_model, "ctr(congru):ctr(acc)")`.
+
+```{r e1-rq3-pairwise}
+#| include: false
+# Pre-registered 4 follow ups: correct vs. incorrect within trial type
+e1_q4_congru <- lmer(confidence ~ ctr(acc) + (1 | sub_id),
+  data = filter(e1_conf_data, num_congru == "congru")
+)
+e1_q4_incongru <- lmer(confidence ~ ctr(acc) + (1 | sub_id),
+  data = filter(e1_conf_data, num_congru == "incongru")
+)
+```
+
+Follow-up comparisons revealed that on congruent trials participants reported significantly lower confidence on incorrect responses than correct responses, `r rep_lin(e1_q4_congru, "ctr(acc)")`, but the reverse pattern was found on incongruent trials: incorrect responses were associated with significantly higher confidence than correct responses, `r rep_lin(e1_q4_incongru, "ctr(acc)")`.
+
+## Interim discussion
+
+In Experiment 1, we demonstrated that both the ratio between the numerators and the ratio between the proportions impacted performance, but in different ways. First, accuracy varied continuously with both signals and each signal explained unique variance in performance. Moreover, on congruent trials, where both signals pointed in the same direction, more discriminable quantities led to higher accuracy. In contrast, on incongruent trials where the two signals conflicted, a more discriminable numerator signal led to lower accuracy whereas a more discriminable proportion signal led to higher accuracy.
+
+The reaction time and confidence results also highlight the strength of the numerator signal in people's performance, in a way that is not fully consistent with our pre-registered hypothesis. We had pre-registered the prediction that conflict would reduce confidence, on the reasoning that participants who detect a conflict should be less sure of their answer. The opposite occurred: on incongruent trials, participants were on average more confident when they were wrong than when they were right. Together with the finding that these errors were also faster, both faster than correct incongruent responses and faster than errors on congruent trials, this suggests that on these trials the numerator signal was largely taken as the answer. Notably, however, correct trials took longer on incongruent trials than congruent trials, suggesting that people may have engaged in more time consuming inhibition to correctly reconcile the competing signals on those trials.
+
+These findings suggest that participants are over-relying on a numerator-driven strategy [e.g., @hurst2024] that is also sensitive to trial-by-trial variation in the signal strength of both the numerator and the proportion value and require time consuming inhibition to reconcile when these signals conflict. However, because all trials were randomly intermixed, we cannot distinguish sensitivity that operates in the moment because of trial-level features from a strategy that shifts as a participant accumulates experience with a particular distribution of trials.
+
+Experiment 2 addresses this by manipulating the discriminability of each signal between subjects across two blocks. In Block 1, participants saw trials drawn from one of four regions of the discriminability space used in Experiment 1. In Block 2, every participant saw the same set of trials, in which both signals were relatively hard to discriminate. If Block 1 induces a durable shift in how much weight participants give to each signal, that shift should still be visible in Block 2 performance.
+
+# Experiment 2
+
+## Method
+
+### Participants
+
+We analyzed data from `r e2_n_final` adults (*M*~age~ = `r num(e2_demo$age_M)` years, *SD* = `r num(e2_demo$age_SD)`, range `r e2_demo$age_min` to `r e2_demo$age_max`; `r e2_demo$n_women` women, `r e2_demo$n_men` men, `r e2_demo$n_nb` non-binary, `r e2_demo$n_gender_other` another gender identity, `r e2_demo$n_gender_na` not reported). Participants were recruited through the Rutgers University Psychology Department SONA participant pool and received course credit for participation. The study lasted approximately 16 minutes. We had pre-registered a target of 100 participants per condition; due to variation in random assignment the realized sample was `r e2_n_cond[["num_easy"]]` (`r cond_label[["num_easy"]]`), `r e2_n_cond[["both_easy"]]` (`r cond_label[["both_easy"]]`), `r e2_n_cond[["both_hard"]]` (`r cond_label[["both_hard"]]`), and `r e2_n_cond[["prop_easy"]]` (`r cond_label[["prop_easy"]]`).
+
+Participants could select more than one racial or ethnic category; those who did are reported as a single group, so the following percentages are mutually exclusive and sum to 100. Our analyzed sample was `r e2_demo$race_text`; `r num(e2_demo$pct_multi)`% selected more than one category and `r num(e2_demo$pct_race_na)`% did not report.
+
+### Stimuli and Procedure
+
+All participants completed two blocks of the proportion comparison task described in Experiment 1, using the same stimulus images and basic trial procedure. However, rather than all participants receiving the same set of trials, participants were assigned to one of four conditions that differed in which trials appeared in Block 1. Condition was assigned in Qualtrics and passed to the task as a URL variable.
+
+Conditions were defined by the ratio between the two numerators and the ratio between the two proportions, the same two quantities used to index discriminability in Experiment 1. Following the ratio effect logic, a close ratio means the two magnitudes were more similar and therefore harder to discriminate, and a far ratio means they were more dissimilar and therefore easier to discriminate. In the current experiment, we defined close ratios as those ranging from 1.10 to 2.00 and far ratios as those above 2.00. Crossing the two signals gives four conditions, which correspond to the four quadrants of @fig-stimspace. Participants in the `r cond_label[["num_easy"]]` condition (*n* = `r e2_n_cond[["num_easy"]]`) saw numerator ratios of `r e2_rng("num_easy", "rn")` and proportion ratios of `r e2_rng("num_easy", "rp")`; those in the `r cond_label[["both_easy"]]` condition (*n* = `r e2_n_cond[["both_easy"]]`) saw numerator ratios of `r e2_rng("both_easy", "rn")` and proportion ratios of `r e2_rng("both_easy", "rp")`; those in the `r cond_label[["both_hard"]]` condition (*n* = `r e2_n_cond[["both_hard"]]`) saw numerator ratios of `r e2_rng("both_hard", "rn")` and proportion ratios of `r e2_rng("both_hard", "rp")`; and those in the `r cond_label[["prop_easy"]]` condition (*n* = `r e2_n_cond[["prop_easy"]]`) saw numerator ratios of `r e2_rng("prop_easy", "rn")` and proportion ratios of `r e2_rng("prop_easy", "rp")`.
+
+In Block 2, all participants completed the same set of trials, drawn from the close numerator and close proportion region (numerator ratios of `r num(e2_ranges_b2$rn_min)` to `r num(e2_ranges_b2$rn_max)`, proportion ratios of `r num(e2_ranges_b2$rp_min)` to `r num(e2_ranges_b2$rp_max)`). These were the same comparisons used in Block 1 of the Close Proportions, Close Numerators condition: participants in that condition had already seen all 72 trials in the previous block, whereas participants in the other three conditions had seen none of them.
+
+Trial order was fully randomized within each block, and participants completed 6 practice trials with accuracy feedback, followed by test trials without feedback. Trial counts differed slightly across the first block of each condition because the ratio space does not contain equal numbers of trials in every region (as explained for Experiment 1): the `r cond_label[["both_easy"]]` condition contained 50 test trials (14 numerator incongruent, 36 congruent) and the other three conditions contained 72 test trials (36 numerator incongruent and 36 congruent). Block 2 contained 72 test trials (36 of each type) for all participants.
+
+Participants were not informed of the block structure or of their condition assignment. As in Experiment 1, confidence was probed on 10 trials from each trial category, which in Experiment 2 gave participants 20 probes per block and 40 in total (`r num(e2_conf_rate, 0)`% of trials). On those trials participants rated their confidence immediately after responding, using the sliding scale described in Experiment 1.
+
+### Analytical Details
+
+Analytical approaches were identical to Experiment 1.
+
+We excluded individual trials with reaction times below 200 ms or above 10,000 ms (`r e2_n_trials_exclu` trials, `r num(e2_pct_trials_exclu)`%). Of the `r e2_n_start` participants with complete task data, `r e2_n_exclu_attention_no` self-reported not paying attention and `r e2_n_exclu_rt` required excluding more than 50% of their trial level data. A further `r e2_n_exclu_attention_na` participants provided no response to the attention check and were also excluded. Our pre-registration specified excluding participants who self-reported not paying attention but did not specify how to handle missing responses; because a missing response leaves attention unverified, we treated these participants as not meeting the attention criterion. One further participant was excluded for being under 18. This left `r e2_n_final` participants.
+
+### Transparency and Openness
+
+The sample size, design, hypotheses, and analysis plan were pre-registered (https://osf.io/72kfz/). Participants provided informed consent and the study was approved by the Rutgers University Institutional Review Board (Pro2023001930).
+
+## Results
+
+### Research question 1a: Is there a numerator congruency effect in every condition?
+
+```{r e2-rq1a-congruency}
+#| include: false
+# Pre-registered RQ1a: congruency effect within each condition
+e2_fit_congru <- function(condition) {
+  glmer(correct ~ ctr(congru) + (1 | sub_id),
+    family = "binomial",
+    data = filter(e2_data_b1, version == condition)
+  )
+}
+e2_q1_congru <- map(cond_ids, e2_fit_congru)
+```
+
+To examine whether there was a numerator congruency effect for all conditions, we modeled accuracy from numerator congruency separately within each condition. The numerator congruency effect was significant within all four conditions, with lower accuracy on numerator incongruent trials than numerator congruent trials (@tbl-e2-chance). Furthermore, accuracy on congruent trials was significantly above chance in all conditions and accuracy on incongruent trials was significantly below chance in all conditions, except the Far Proportions, Close Numerators condition (@tbl-e2-chance).
+
+```{r e2-rq1a-chance}
+#| include: false
+# Pre-registered RQ1a: each trial type vs. chance within each condition
+e2_fit_chance <- function(condition, trial_type) {
+  glmer(correct ~ 1 + (1 | sub_id),
+    family = "binomial",
+    data = filter(e2_data_b1, version == condition, num_congru == trial_type)
+  )
+}
+e2_q1_congru_chance <- map(cond_ids, e2_fit_chance, trial_type = "congru")
+e2_q1_incong_chance <- map(cond_ids, e2_fit_chance, trial_type = "incongru")
+
+e2_sub_b1_acc <- e2_data_b1 |>
+  group_by(sub_id, version, num_congru) |>
+  summarise(acc = mean(acc), .groups = "drop")
+# One row of Table 2 for one condition
+e2_chance_row <- function(condition) {
+  cond_acc <- filter(e2_sub_b1_acc, version == condition)
+  tibble(
+    Condition = cond_short[[condition]],
+    con_m = msd(cond_acc$acc[cond_acc$num_congru == "congru"], \(y) apa_num(y, gt1 = FALSE)),
+    inc_m = msd(cond_acc$acc[cond_acc$num_congru == "incongru"], \(y) apa_num(y, gt1 = FALSE)),
+    eff_or = or_ci(apa_term(e2_q1_congru[[condition]], "ctr(congru)")),
+    con_p = apa_term(e2_q1_congru_chance[[condition]], "(Intercept)")$p,
+    inc_p = apa_term(e2_q1_incong_chance[[condition]], "(Intercept)")$p
+  )
+}
+e2_chance_table <- map(cond_ids, e2_chance_row) |> list_rbind()
+
+e2_chance_ft <- flextable(e2_chance_table) |>
+  compose(
+    part = "header", j = "con_m",
+    value = as_paragraph("Numerator congruent ", as_i("M"), " (", as_i("SD"), ")")
+  ) |>
+  compose(
+    part = "header", j = "inc_m",
+    value = as_paragraph("Numerator incongruent ", as_i("M"), " (", as_i("SD"), ")")
+  ) |>
+  compose(
+    part = "header", j = "eff_or",
+    value = as_paragraph(as_i("OR"), " for numerator congruency effect [95% CI]")
+  ) |>
+  compose(
+    part = "header", j = "con_p",
+    value = as_paragraph("Numerator congruent vs. chance\n", as_i("p-value"))
+  ) |>
+  compose(
+    part = "header", j = "inc_p",
+    value = as_paragraph("Numerator incongruent vs. chance\n", as_i("p-value"))
+  ) |>
+  ft_apa() |>
+  align(align = "center", part = "all") |>
+  align(j = 1, align = "left", part = "all") |>
+  width(j = 1, width = 0.85) |>
+  width(j = c("con_m", "inc_m", "con_p", "inc_p"), width = 1.0) |>
+  width(j = "eff_or", width = 1.65) |>
+  set_table_properties(layout = "fixed")
+```
+
+```{r}
+#| label: tbl-e2-chance
+#| tbl-cap: "Block 1 Accuracy Against Chance and the Numerator Congruency Effect Within Each Condition"
+#| apa-note: "CP = close proportions; FP = far proportions; CN = close numerators; FN = far numerators. Means and standard deviations were computed across participant means. Accuracy is proportion of trials correct. The odds ratio for the numerator congruency effect comes from a model fit within each condition with numerator congruency (mean-centered) as the sole fixed effect; values above 1 indicate higher accuracy on congruent than incongruent trials. Comparisons against chance (50% correct) come from intercept-only models fit separately to congruent and incongruent trials within each condition. Full model results are reported in Table S1."
+e2_chance_ft
+```
+
+### Research question 1b: Does the congruency effect vary with signal discriminability?
+
+```{r e2-rq1b-full}
+#| include: false
+# Pre-registered RQ1b: full model, Block 1
+e2_m_RQ1b_full <- glmer(
+  correct ~ ctr(num_disc) * ctr(prop_disc) * ctr(congru) + (1 | sub_id),
+  family = "binomial", data = e2_data_b1
+)
+```
+
+To examine whether the numerator congruency effect varied across discriminability levels, we used a mixed effects model predicting accuracy from numerator discriminability (far vs close), proportion discriminability (far vs close), congruency (congruent vs incongruent), and all interactions. We predicted that in Far Numerators conditions, the numerator interference effect would be stronger than in the Close Numerators conditions because the numerator cue is more salient than the proportion cue. Specifically, we predicted an interaction between numerator congruency and numerator discriminability. We found that numerator congruency interacted with both numerator discriminability, `r rep_bin(e2_m_RQ1b_full, "ctr(num_disc):ctr(congru)")`, and proportion discriminability, `r rep_bin(e2_m_RQ1b_full, "ctr(prop_disc):ctr(congru)")`, such that, on the log odds scale, the congruency effect was larger when either signal was far; the three-way interaction was not significant, `r rep_bin(e2_m_RQ1b_full, "ctr(num_disc):ctr(prop_disc):ctr(congru)")`.
+
+```{r e2-rq1b-pairwise}
+#| include: false
+# Pre-registered RQ1b follow ups: six pairwise models, Block 1
+# Each pair (cond_a, cond_b) is fit with cond_b as the reference level, so the interaction term
+# is "cond_a relative to cond_b": positive b (OR > 1) = cond_a has the larger congruency effect
+e2_fit_pair <- function(cond_a, cond_b, data) {
+  glmer(correct ~ ctr(congru) * version + (1 | sub_id),
+    family = "binomial",
+    data = filter(data, version %in% c(cond_a, cond_b)) |>
+      mutate(version = factor(version, levels = c(cond_b, cond_a)))
+  )
+}
+e2_pairs_b1 <- list(
+  c("num_easy", "both_easy"), c("num_easy", "both_hard"), c("num_easy", "prop_easy"),
+  c("both_easy", "both_hard"), c("both_easy", "prop_easy"), c("both_hard", "prop_easy")
+)
+# Fits one pair and returns its table row (the congruency x condition interaction)
+e2_pair_row_stats <- function(cond_a, cond_b, data) {
+  term_stats <- apa_term(e2_fit_pair(cond_a, cond_b, data), paste0("ctr(congru):version", cond_a))
+  tibble(
+    Comparison = paste(cond_short[[cond_a]], "vs.", cond_short[[cond_b]]),
+    b = term_stats$b, SE = term_stats$se,
+    OR = or_ci(term_stats), z = term_stats$stat, p = term_stats$p
+  )
+}
+# Shared layout for the pairwise tables (Tables S2 and S3)
+e2_pair_ft_stats <- function(pair_table) {
+  flextable(pair_table) |>
+    compose(part = "header", j = "b", value = as_paragraph(as_i("b"))) |>
+    compose(part = "header", j = "SE", value = as_paragraph(as_i("SE"))) |>
+    compose(part = "header", j = "OR", value = as_paragraph(as_i("OR"), " [95% CI]")) |>
+    compose(part = "header", j = "z", value = as_paragraph(as_i("z"))) |>
+    compose(part = "header", j = "p", value = as_paragraph(as_i("p"))) |>
+    ft_apa() |>
+    align(align = "center", part = "all") |>
+    align(j = 1, align = "left", part = "all") |>
+    autofit()
+}
+e2_pair_table <- map(e2_pairs_b1, \(pair) e2_pair_row_stats(pair[1], pair[2], e2_data_b1)) |> list_rbind()
+```
+
+As pre-registered, because both two-way interactions were significant, we followed up with six pairwise comparisons to compare the numerator congruency effect across conditions, fitting separate models to each pair of conditions with numerator congruency, condition, and their interaction as fixed effects. All pairwise interactions were significant (@fig-blocks, left panel; see full results in Supplemental Table S2).
+
+::: {#fig-blocks apa-note="Violins show the distribution of participant means; points and intervals are condition means with 95% confidence intervals across participants. The dotted line marks chance of 50% correct. Conditions are ordered by the size of the numerator congruency effect on accuracy in Block 1 (the difference in mean accuracy between congruent and incongruent trials), with the largest effect on the left. Block 1 trials differed by condition; Block 2 trials were identical regardless of condition."}
+
+```{r e2-fig-blocks-plot}
+#| fig-width: 7.5
+#| fig-height: 5
+e2_plot_df <- e2_data_org |>
+  group_by(sub_id, version, block, num_congru) |>
+  summarise(accuracy = mean(acc), .groups = "drop") |>
+  mutate(
+    condition = lab_cond(version),
+    congruency = lab_cong(num_congru),
+    blk = lab_blk(block)
+  )
+
+ggplot(e2_plot_df, aes(condition, accuracy, colour = congruency, fill = congruency)) +
+  geom_hline(yintercept = .5, linetype = "dotted", colour = "grey40") +
+  geom_violin(alpha = .2, colour = NA, width = .8, position = position_dodge(.6)) +
+  stat_summary(
+    fun = mean, fun.min = ci_lo, fun.max = ci_hi,
+    geom = "pointrange", size = .4, position = position_dodge(.6)
+  ) +
+  scale_colour_manual(values = cong_cols) +
+  scale_fill_manual(values = cong_cols) +
+  scale_x_discrete(labels = function(x) str_wrap(x, 12)) +
+  facet_wrap(~blk) +
+  coord_cartesian(ylim = c(0, 1)) +
+  labs(x = NULL, y = "Proportion of trials correct") +
+  base_theme +
+  theme(panel.grid.major.y = element_line(colour = "grey88", linewidth = .3))
+```
+
+Accuracy by Condition and Numerator Congruency in Block 1 and Block 2
+
+:::
+
+### Research question 2: Is there a persistent strategy shift?
+
+```{r e2-rq2-full}
+#| include: false
+# Pre-registered RQ2: RQ1b model refit to Block 2
+e2_m_RQ2_full <- glmer(
+  correct ~ ctr(num_disc) * ctr(prop_disc) * ctr(congru) + (1 | sub_id),
+  family = "binomial", data = e2_data_b2
+)
+```
+
+In order to investigate whether the discriminability of the Block 1 trials leads to a persistent strategy shift, we tested whether the congruency effect differences across conditions carried over to Block 2. We used the same mixed effects model as in Research Question 1b, but on data from Block 2, predicting accuracy from numerator discriminability of Block 1 condition (close vs far), proportion discriminability of Block 1 condition (close vs far), congruency of trial in Block 2 (congruent vs incongruent), and their interactions. Because the Block 2 trials were identical for everyone, the two discriminability factors now index only what a participant had experienced earlier in the experiment, prior to this block of trials. If participants' experience in Block 1 led to adoption of a stable strategy, then we would expect to continue to see a condition difference in Block 2, even though the trials are now identical. However, if there is not carry-over between blocks, then all conditions should perform similarly, with no significant effects or interactions involving between-condition discriminability of Block 1.
+
+Results show that neither the numerator discriminability, `r rep_bin(e2_m_RQ2_full, "ctr(num_disc)")`, nor the proportion discriminability, `r rep_bin(e2_m_RQ2_full, "ctr(prop_disc)")`, of Block 1 condition predicted accuracy on Block 2. Moreover, neither interacted with congruency: numerator, `r rep_bin(e2_m_RQ2_full, "ctr(num_disc):ctr(congru)")`; proportion, `r rep_bin(e2_m_RQ2_full, "ctr(prop_disc):ctr(congru)")`; and no other terms involving Block 1 discriminability were significant: numerator by proportion discriminability, `r rep_bin(e2_m_RQ2_full, "ctr(num_disc):ctr(prop_disc)")`; three-way interaction, `r rep_bin(e2_m_RQ2_full, "ctr(num_disc):ctr(prop_disc):ctr(congru)")`.
+
+```{r e2-rq2-pairwise}
+#| include: false
+# Pre-registered RQ2a to RQ2d: four planned carry-over pairs, Block 2
+e2_pairs_b2 <- list(
+  RQ2a = c("num_easy", "prop_easy"),
+  RQ2b = c("num_easy", "both_hard"),
+  RQ2c = c("prop_easy", "both_hard"),
+  RQ2d = c("both_easy", "both_hard")
+)
+e2_pair_b2_table <- map(e2_pairs_b2, \(pair) e2_pair_row_stats(pair[1], pair[2], e2_data_b2)) |> list_rbind()
+```
+
+Additionally, in the four planned pairwise contrasts to test whether the size of the numerator congruency effect differed by Block 1 condition, none of the four comparisons were significant, and none of the predicted directional differences emerged (see @fig-blocks, right panel and see full statistical output in Supplemental Table S3). This suggests that regardless of their condition assignment, participants behaved similarly in Block 2, meaning we found no evidence that Block 1 induced a stable strategy that participants continued to engage in Block 2.
+
+### Research question 3: Does confidence track signal discriminability, the conflict between the two signals, or both?
+
+In our final pre-registered research question, we again investigated how signal discriminability and signal conflict inform participants' confidence judgments. First, are participants sensitive to the conflict between the numerator and the proportion, and does this sensitivity depend on the discriminability of the signals? Second, does the discriminability of both signals change confidence, and does any such change carry over to Block 2, where the trial-level features are identical across conditions?
+
+```{r e2-rq3a-conditions}
+#| include: false
+# Pre-registered RQ3a: confidence ~ congruency x accuracy, within each condition
+e2_conf_data <- e2_data_org |> filter(!is.na(confidence))
+e2_conf_b1 <- e2_conf_data |> filter(block == "1")
+e2_fit_conf <- function(condition) {
+  lmer(confidence ~ ctr(congru) * ctr(acc) + (1 | sub_id),
+    data = filter(e2_conf_b1, version == condition)
+  )
+}
+e2_q3a_conf <- map(cond_ids, e2_fit_conf)
+
+e2_conf_cells <- e2_conf_b1 |>
+  group_by(sub_id, version, num_congru, correct) |>
+  summarise(confidence = mean(confidence), .groups = "drop")
+# M (SD) of participant-level confidence in one cell of Table 3
+e2_conf_msd <- function(condition, trial_type, is_correct) {
+  cell <- e2_conf_cells$confidence[e2_conf_cells$version == condition &
+    e2_conf_cells$num_congru == trial_type & e2_conf_cells$correct == is_correct]
+  msd(cell, \(y) num(y, 1))
+}
+# One row of Table 3 for one condition
+e2_conf_row <- function(condition) {
+  term_stats <- apa_term(e2_q3a_conf[[condition]], "ctr(congru):ctr(acc)")
+  tibble(
+    Condition = cond_short[[condition]],
+    con_c = e2_conf_msd(condition, "congru", TRUE), con_i = e2_conf_msd(condition, "congru", FALSE),
+    inc_c = e2_conf_msd(condition, "incongru", TRUE), inc_i = e2_conf_msd(condition, "incongru", FALSE),
+    b = term_stats$b, SE = term_stats$se, t = term_stats$stat, p = term_stats$p
+  )
+}
+e2_conf_table <- map(cond_ids, e2_conf_row) |> list_rbind()
+e2_conf_ft <- flextable(e2_conf_table) |>
+  compose(part = "header", j = "con_c", value = as_paragraph("Congruent correct ", as_i("M"), " (", as_i("SD"), ")")) |>
+  compose(part = "header", j = "con_i", value = as_paragraph("Congruent incorrect ", as_i("M"), " (", as_i("SD"), ")")) |>
+  compose(part = "header", j = "inc_c", value = as_paragraph("Incongruent correct ", as_i("M"), " (", as_i("SD"), ")")) |>
+  compose(part = "header", j = "inc_i", value = as_paragraph("Incongruent incorrect ", as_i("M"), " (", as_i("SD"), ")")) |>
+  compose(part = "header", j = "b", value = as_paragraph(as_i("b"))) |>
+  compose(part = "header", j = "SE", value = as_paragraph(as_i("SE"))) |>
+  compose(part = "header", j = "t", value = as_paragraph(as_i("t"))) |>
+  compose(part = "header", j = "p", value = as_paragraph(as_i("p"))) |>
+  ft_apa() |>
+  align(align = "center", part = "all") |>
+  align(j = 1, align = "left", part = "all") |>
+  width(j = 1, width = 0.8) |>
+  width(j = c("con_c", "con_i", "inc_c", "inc_i"), width = 0.95) |>
+  width(j = c("b", "SE", "t", "p"), width = 0.55) |>
+  set_table_properties(layout = "fixed")
+```
+
+```{r e2-rq3a-q1}
+#| include: false
+# RQ3a across conditions: confidence ~ accuracy x numerator disc. x proportion disc., incongruent Block 1 trials
+e2_conf_b1_incong <- filter(e2_conf_b1, num_congru == "incongru")
+e2_m_RQ3a_across <- lmer(confidence ~ ctr(acc) * ctr(num_disc) * ctr(prop_disc) + (1 | sub_id), data = e2_conf_b1_incong)
+
+# Pre-registered RQ3a pairwise: correct vs. incorrect incongruent responses within each condition
+e2_fit_q3a_pair <- function(condition) {
+  lmer(confidence ~ ctr(acc) + (1 | sub_id), data = filter(e2_conf_b1_incong, version == condition))
+}
+e2_q3a_pair <- map(cond_ids, e2_fit_q3a_pair)
+```
+
+To address the first question, we modeled confidence as a function of numerator congruency, accuracy, and their interaction, focusing only on Block 1 and using separate models for each condition. As in Experiment 1, we predicted that if people are aware of the conflict between signals, then they should have lower confidence on trials where they fail to resolve it (i.e., incorrect incongruent trials) than on trials where the conflict is successfully resolved (i.e., correct incongruent trials) or those where there is no conflict (i.e., congruent trials), resulting in an interaction. We found a significant interaction between congruency and accuracy in all four conditions (@tbl-e2-conf). However, contrary to our prediction, in no condition did incongruent errors carry lower confidence than correct incongruent responses; instead, as in Experiment 1, the interaction was driven by higher confidence for correct than incorrect responses on the congruent trials but the opposite pattern on incongruent trials in all conditions except the `r cond_label[["both_hard"]]` condition. As pre-registered, pairwise comparisons within each condition showed that incongruent errors were made with significantly higher confidence than correct incongruent responses in the `r cond_label[["num_easy"]]` condition, `r rep_lin(e2_q3a_pair[["num_easy"]], "ctr(acc)")`, the `r cond_label[["both_easy"]]` condition, `r rep_lin(e2_q3a_pair[["both_easy"]], "ctr(acc)")`, and the `r cond_label[["prop_easy"]]` condition, `r rep_lin(e2_q3a_pair[["prop_easy"]], "ctr(acc)")`, but not in the `r cond_label[["both_hard"]]` condition, `r rep_lin(e2_q3a_pair[["both_hard"]], "ctr(acc)")`.
+
+```{r}
+#| label: tbl-e2-conf
+#| tbl-cap: "Block 1 Confidence by Numerator Congruency and Accuracy Within Each Condition"
+#| apa-note: "CP = close proportions; FP = far proportions; CN = close numerators; FN = far numerators. Means and standard deviations of confidence (0 to 100) were computed across participant means; each cell includes only participants with at least one probed trial of that type. *b*, *SE*, *t*, and *p* are for the congruency by accuracy interaction from a linear mixed-effects model predicting confidence from numerator congruency, accuracy, and their interaction within that condition as fixed effects."
+e2_conf_ft
+```
+
+As pre-registered, we then asked whether the difference between correct and incorrect incongruent trials varied across conditions, modeling confidence as a function of accuracy, numerator discriminability, proportion discriminability, and all of their interactions (@fig-e2-conf). Accuracy interacted with proportion discriminability, `r rep_lin(e2_m_RQ3a_across, "ctr(acc):ctr(prop_disc)")`, and with numerator discriminability, `r rep_lin(e2_m_RQ3a_across, "ctr(acc):ctr(num_disc)")`, whereas the three-way interaction was not significant, `r rep_lin(e2_m_RQ3a_across, "ctr(acc):ctr(num_disc):ctr(prop_disc)")`. In both cases, the confidence difference between correct and incorrect incongruent responses was more negative when the signal was far: incongruent errors were made with relatively higher confidence when either signal was more discriminable. 
+
+::: {#fig-e2-conf apa-note="Violins show the distribution of participant mean confidence on correct and incorrect incongruent responses in Block 1. Points and intervals are the mean and its 95% confidence interval across participants."}
+
+```{r e2-fig-conf-plot}
+#| fig-width: 6
+#| fig-height: 4
+e2_conf_plot_df <- e2_conf_cells |>
+  filter(num_congru == "incongru") |>
+  mutate(
+    condition = factor(sub(", ", ",\n", cond_label[version]), levels = sub(", ", ",\n", cond_label)),
+    accuracy = lab_acc(correct)
+  )
+
+ggplot(e2_conf_plot_df, aes(condition, confidence, fill = accuracy, colour = accuracy)) +
+  geom_violin(alpha = .25, colour = NA, width = .75, position = position_dodge(.8)) +
+  stat_summary(
+    fun = mean, fun.min = ci_lo, fun.max = ci_hi,
+    geom = "pointrange", size = .45, linewidth = .8, position = position_dodge(.8)
+  ) +
+  scale_fill_manual(values = acc_cols) +
+  scale_colour_manual(values = acc_cols) +
+  coord_cartesian(ylim = c(0, 100)) +
+  labs(x = NULL, y = "Confidence (0 to 100)") +
+  base_theme +
+  theme(panel.grid.major.y = element_line(colour = "grey88", linewidth = .3))
+```
+
+Block 1 Confidence on Correct and Incorrect Incongruent Responses by Condition
+
+:::
+
+```{r e2-rq3b}
+#| include: false
+# Pre-registered RQ3b: confidence ~ condition (FP, FN vs. CP, CN) x block
+e2_conf_EE_HH <- e2_conf_data |>
+  filter(version %in% c("both_easy", "both_hard")) |>
+  mutate(
+    cond_ee = as.numeric(version == "both_easy"),
+    block2 = as.numeric(block == "2")
+  )
+e2_m_RQ3b <- lmer(confidence ~ ctr(cond_ee) * ctr(block2) + (1 | sub_id), data = e2_conf_EE_HH)
+
+e2_q3b_cond_b1 <- lmer(confidence ~ ctr(cond_ee) + (1 | sub_id), data = filter(e2_conf_EE_HH, block == "1"))
+e2_q3b_cond_b2 <- lmer(confidence ~ ctr(cond_ee) + (1 | sub_id), data = filter(e2_conf_EE_HH, block == "2"))
+
+# Participant-level confidence M and SD per condition and block, for the text
+e2_q3b_desc <- e2_conf_EE_HH |>
+  group_by(version, block, sub_id) |>
+  summarise(confidence = mean(confidence), .groups = "drop_last") |>
+  summarise(M = mean(confidence), SD = sd(confidence), .groups = "drop")
+# "M = x, SD = y" for one condition in one block
+e2_q3b_msd <- function(condition, block_id) {
+  cell <- filter(e2_q3b_desc, version == condition, block == block_id)
+  sprintf("*M* = %s, *SD* = %s", num(cell$M, 1), num(cell$SD, 1))
+}
+```
+
+To address the second question, we compared the two conditions that differ most in discriminability: Far Proportions, Far Numerators and Close Proportions, Close Numerators. We modeled confidence as a function of condition, block, and their interaction. In Block 1, where the two conditions saw trials that differed in the discriminability of both signals, this comparison tests whether more discriminable signals lead to higher confidence; in Block 2, where the trials were identical, it tests whether any such difference carries over. There was a significant interaction between condition and block, `r rep_lin(e2_m_RQ3b, "ctr(cond_ee):ctr(block2)")`. Specifically, in Block 1, confidence was significantly higher in the `r cond_label[["both_easy"]]` condition (`r e2_q3b_msd("both_easy", "1")`) than in the `r cond_label[["both_hard"]]` condition (`r e2_q3b_msd("both_hard", "1")`), `r rep_lin(e2_q3b_cond_b1, "ctr(cond_ee)")`, as predicted. In Block 2, where the trials were identical, this difference did not carry over: the two conditions no longer differed significantly, `r rep_lin(e2_q3b_cond_b2, "ctr(cond_ee)")`, and the numerical difference was in the opposite direction (`r cond_label[["both_easy"]]`: `r e2_q3b_msd("both_easy", "2")`; `r cond_label[["both_hard"]]`: `r e2_q3b_msd("both_hard", "2")`), which could reflect that participants in the `r cond_label[["both_hard"]]` condition had already seen these trials, or that the trials felt harder after an easier first block.
+
+### Exploratory: reaction time
+
+```{r e2-explore-rt}
+#| include: false
+# Pre-registered exploratory: RT ~ congruency x accuracy, Block 1 (replication of Experiment 1)
+e2_rt_b1 <- list(
+  full = lmer(rt ~ ctr(congru) * ctr(acc) + (1 | sub_id), data = e2_data_b1),
+  incongru = lmer(rt ~ ctr(acc) + (1 | sub_id), data = filter(e2_data_b1, num_congru == "incongru")),
+  congru = lmer(rt ~ ctr(acc) + (1 | sub_id), data = filter(e2_data_b1, num_congru == "congru")),
+  errors = lmer(rt ~ ctr(congru) + (1 | sub_id), data = filter(e2_data_b1, !correct))
+)
+```
+
+We analyzed reaction time as an exploratory measure, asking whether the pattern found in Experiment 1 would replicate in the between-subjects design of Experiment 2: faster errors than correct responses on incongruent trials, but slower errors than correct responses on congruent trials. Following Experiment 1, we modeled reaction time in Block 1 as a function of numerator congruency, accuracy, and their interaction, collapsing across all conditions. The interaction was significant, `r rep_lin(e2_rt_b1$full, "ctr(congru):ctr(acc)")`. Follow-up comparisons showed that errors on incongruent trials were significantly faster than correct responses, `r rep_lin(e2_rt_b1$incongru, "ctr(acc)")`, whereas errors on congruent trials were significantly slower than correct responses, `r rep_lin(e2_rt_b1$congru, "ctr(acc)")`, and that errors on incongruent trials were significantly faster than errors on congruent trials, `r rep_lin(e2_rt_b1$errors, "ctr(congru)")`.
+
+The fast-error pattern found in Experiment 1 therefore replicated in Experiment 2, a crossover that distinguishes an impulsive numerator-driven response from a genuine difficulty discriminating the proportion.
+
+### Exploratory: individual differences in incongruent accuracy
+
+```{r e2-individual-differences}
+#| include: false
+# Exploratory: participant-level incongruent accuracy, Block 1
+e2_b1_incong_sub <- e2_data_b1 |>
+  filter(num_congru == "incongru") |>
+  group_by(version, sub_id) |>
+  summarise(incongru_acc = mean(acc), .groups = "drop")
+
+e2_dip_b1 <- dip.test(e2_b1_incong_sub$incongru_acc)
+e2_dip_cond <- map(cond_ids, \(cond) dip.test(e2_b1_incong_sub$incongru_acc[e2_b1_incong_sub$version == cond]))
+
+# Share of participants whose accuracy is below 25%, 25% to 75%, and above 75%
+bin_pct <- function(accuracy) {
+  shares <- round(100 * c(low = mean(accuracy < .25), mid = mean(accuracy >= .25 & accuracy <= .75), high = mean(accuracy > .75)))
+  set_names(paste0(shares, "%"), names(shares))
+}
+# One bin share ("low", "mid" or "high") for one condition, for the text
+e2_bim <- function(condition, bin) bin_pct(e2_b1_incong_sub$incongru_acc[e2_b1_incong_sub$version == condition])[[bin]]
+
+# One row of Table 4
+e2_bim_row <- function(label, accuracy, dip) {
+  bins <- bin_pct(accuracy)
+  tibble(
+    Condition = label,
+    n = as.character(length(accuracy)),
+    `Below 25%` = bins[["low"]], `25% to 75%` = bins[["mid"]], `Above 75%` = bins[["high"]],
+    D = apa_num(dip$statistic, digits = 3, gt1 = FALSE),
+    p = apa_p(dip$p.value)
+  )
+}
+e2_bim_table <- bind_rows(
+  map(cond_ids, \(cond) e2_bim_row(cond_short[[cond]], e2_b1_incong_sub$incongru_acc[e2_b1_incong_sub$version == cond], e2_dip_cond[[cond]])) |> list_rbind(),
+  e2_bim_row("All conditions", e2_b1_incong_sub$incongru_acc, e2_dip_b1)
+)
+```
+
+As an exploratory analysis, we also examined individual differences in accuracy on incongruent trials, motivated by inspection of the raw data revealing visibly bimodal responding. In every condition, more participants fell at the two extremes (correct on fewer than a quarter or more than three quarters of incongruent trials) than in between, but this was much less pronounced in the `r cond_label[["prop_easy"]]` condition (@tbl-e2-bimodal). The middle range was smallest in the two conditions with far numerators, `r e2_bim("num_easy", "mid")` in the `r cond_label[["num_easy"]]` condition and `r e2_bim("both_easy", "mid")` in the `r cond_label[["both_easy"]]` condition. To formally test for bimodality, we performed Hartigan's dip test [@hartigan1985], which rejected unimodality in incongruent accuracy on Block 1 when collapsing across conditions, *D* = `r apa_num(e2_dip_b1$statistic, digits = 3, gt1 = FALSE)`, `r p_txt(apa_p(e2_dip_b1$p.value))`, and within each of the four conditions separately (@tbl-e2-bimodal). This suggests that each condition mean averages over two groups of participants: those who mostly selected the larger proportion on incongruent trials and those who mostly selected the larger numerator.
+
+```{r}
+#| label: tbl-e2-bimodal
+#| tbl-cap: "Distribution of Participant-Level Accuracy on Block 1 Incongruent Trials and Hartigan's Dip Test of Unimodality by Condition"
+#| apa-note: "The three percentage columns give the share of participants in each condition whose accuracy on Block 1 incongruent trials fell below 25%, between 25% and 75%, or above 75%. *D* is Hartigan's dip statistic; a significant *p* value indicates that the distribution is not unimodal."
+kable(e2_bim_table, col.names = c("Condition", "*n*", "Below 25%", "25% to 75%", "Above 75%", "*D*", "*p*"))
+```
+
+## Interim discussion
+
+Experiment 2 replicated the central finding of Experiment 1 under a between-subjects manipulation. We found lower accuracy on incongruent trials than congruent trials within each of the four conditions. As predicted, the congruency effect was larger when the numerators were more discriminable, and in every condition except Far Proportions, Close Numerators, participants selected the larger numerator on incongruent trials more often than the larger proportion, performing below chance. Participants in the Far Proportions, Close Numerators condition, where the proportion was the more discriminable of the two signals (at least indexed by ratio distance), performed best on incongruent trials and were the only group whose incongruent accuracy did not fall significantly below chance. Moreover, replicating Experiment 1 but again contrary to our predictions, we found no evidence that participants detected the conflict on trials they got wrong. Errors on incongruent trials were particularly fast, with high confidence. The only exception was the Close Proportions, Close Numerators condition, where the high difficulty of discriminating both signals may have reduced their strength. Thus, although confidence tracked the overall strength of the two signals, self-reported confidence was not sensitive to the conflict between these two signals.
+
+Most importantly for Experiment 2, beyond replicating Experiment 1, we found no evidence that participants' experience in the first block of trials led to sustained strategy changes that persisted into the latter half of the experiment.
+
+However, the bimodality among participants calls for explanation. In every condition, most participants either primarily selected the larger proportion on incongruent trials or primarily selected the larger numerator on incongruent trials, and the two groups were most sharply separated when the numerators were further apart and therefore easier to discriminate. Thus, although we did not induce a strategy change through experience with highly discriminable trials, there were individual differences in how participants resolved the conflict between signals.
+
+To further address questions raised by the joint interpretation of Experiments 1 and 2 and the bimodal pattern of responding, we analyze both datasets using drift diffusion analyses investigating whether conflict slows the accumulation of evidence, whether signal discriminability affects evidence accumulation, and whether these effects vary as a function of local experience with discriminability (i.e., condition differences) and individual differences in how the conflict is resolved.
+
+# Exploratory EZ-Diffusion Analyses
+
+Experiments 1 and 2 showed that the numerator congruency effect is graded, with the discriminability of each signal on the current trial contributing to overall responding, and that, at least under these conditions, discriminability did not induce a shift in people's strategies in a way that persisted over time. Importantly, however, they also showed that participants differed sharply in how they resolved the conflict on incongruent trials, suggesting the potential for individual differences in strategy use. To formalize the influence of signal discriminability and to further investigate these individual differences, we applied the EZ-diffusion model [@wagenmakers2007], which uses accuracy and the mean and variance of response times to estimate the rate and direction of evidence accumulation toward a response, termed the drift rate. We used drift rate to ask two questions. First, whether conflict slowed evidence accumulation, and whether this slow-down might differ for participants who mostly followed the proportion and for those who mostly followed the numerator. If people are simultaneously tracking both pieces of information, then they should show slower evidence accumulation under conflict. Moreover, if the participants who tend to resolve conflict in favor of the numerator do so because they are not tracking the proportional information at all, then they should not show slowed evidence accumulation under conflict.  Second, whether signal discriminability affects evidence accumulation. To test this, we rely on Block 1 of Experiment 2, as we can compare drift rates across participants in different discriminability conditions. These analyses were not pre-registered and are reported as exploratory.
+
+## Analysis Plan
+
+The EZ-diffusion model [@wagenmakers2007] decomposes accuracy and response time into three parameters: drift rate (*v*), boundary separation, and non-decision time. We focus on drift rate; boundary separation and non-decision time are reported in Supplemental Table S4. All three parameters are closed-form transformations of the same three statistics, and boundary separation in particular cannot be interpreted separately from the large accuracy difference between congruent and incongruent trials, a point we return to in the General Discussion.
+
+```{r ez-estimation}
+#| include: false
+# EZ-diffusion (Wagenmakers et al., 2007); edge correction for Pc of 0 or 1
+ez_diffusion <- function(Pc, VRT, MRT, n_trials, s = 0.1) {
+  Pc <- pmin(pmax(Pc, 1 / (2 * n_trials)), 1 - 1 / (2 * n_trials))
+  Pc[Pc == 0.5] <- NA
+  VRT[VRT == 0] <- NA
+  L <- qlogis(Pc)
+  v <- sign(Pc - 0.5) * s * (L * (L * Pc^2 - L * Pc + Pc - 0.5) / VRT)^(1 / 4)
+  a <- s^2 * L / v
+  y <- -v * a / s^2
+  tibble(v = v, a = a, Ter = MRT - (a / (2 * v)) * (1 - exp(y)) / (1 + exp(y)))
+}
+
+# MRT, VRT and Pc over all trials, correct and error
+ez_fit <- function(data, by) {
+  data |>
+    group_by(across(all_of(by))) |>
+    summarise(n_trials = n(), Pc = mean(acc), MRT = mean(rt / 1000), VRT = var(rt / 1000), .groups = "drop") |>
+    mutate(
+      ez_diffusion(Pc, VRT, MRT, n_trials),
+      admissible = replace_na(Ter > 0, FALSE)
+    )
+}
+
+ez1_fit_all <- ez_fit(e1_data_org, c("sub_id", "num_congru"))
+ez2_fit_all <- ez_fit(e2_data_b1, c("sub_id", "version", "num_congru"))
+```
+
+Parameters were estimated separately for each participant and congruency condition from three observed statistics: mean response time (*MRT*), the variance of response times (*VRT*), and proportion correct (*Pc*). *MRT* and *VRT* were computed from all trials, correct and error alike. @wagenmakers2007 computed them from correct trials only, but note that including error responses is more efficient when the data follow the model [@wagenmakers2007, Note 7], because the model assumes the same response time distribution for correct and error responses [@wagenmakers2007, Note 4]. Including error responses was also necessary here because many participants were correct on only a few incongruent trials. Because the model is undefined when accuracy is perfect or zero, cells with *Pc* = 1 or *Pc* = 0 were adjusted to 1 − 1/(2*n*) or 1/(2*n*), respectively, where *n* is the number of trials in that cell.
+
+```{r ez-classification}
+#| include: false
+# Accuracy on incongruent trials per participant (by can keep extra columns, e.g. version),
+# and the reasoner group it implies: above .5 = proportion, at or below .5 = numerator
+ez_incongru_acc <- function(data, by = "sub_id") {
+  data |>
+    filter(num_congru == "incongru") |>
+    group_by(across(all_of(by))) |>
+    summarise(incongru_acc = mean(acc), .groups = "drop") |>
+    mutate(acc_group = if_else(incongru_acc > 0.5, "proportion", "numerator"))
+}
+ez1_incongru_acc <- ez_incongru_acc(e1_data_org)
+ez2_incongru_acc <- ez_incongru_acc(e2_data_b1)
+
+# Experiment 1 distribution of incongruent accuracy (low, mid, high), same bins as Table 4
+ez1_shape <- bin_pct(ez1_incongru_acc$incongru_acc)
+
+# Admissible cells only; one row per participant, with v_, a_ and Ter_ columns for each congruency,
+# keeping participants admissible in both congruencies; Experiment 2 uses Block 1 only
+ez1_by_sub <- ez1_fit_all |>
+  filter(admissible) |>
+  left_join(ez1_incongru_acc, by = "sub_id") |>
+  select(sub_id, acc_group, num_congru, v, a, Ter) |>
+  pivot_wider(names_from = num_congru, values_from = c(v, a, Ter)) |>
+  filter(!is.na(v_congru), !is.na(v_incongru))
+
+ez2_by_sub <- ez2_fit_all |>
+  filter(admissible) |>
+  left_join(ez2_incongru_acc, by = "sub_id") |>
+  select(sub_id, version, acc_group, num_congru, v, a, Ter) |>
+  pivot_wider(names_from = num_congru, values_from = c(v, a, Ter)) |>
+  filter(!is.na(v_congru), !is.na(v_incongru))
+```
+
+We also classified participants based on their accuracy on incongruent trials as proportion reasoners (incongruent accuracy above 50%) or numerator reasoners (incongruent accuracy at or below 50%). The 50% threshold is not an arbitrary median split. On incongruent trials the two response options are the larger proportion and the larger numerator, so 50% is the point at which a participant is equally likely to follow either signal; performing below it means selecting the numerator-consistent option more often than not, which is a qualitatively different response pattern rather than just a quantitatively worse one. In Experiment 2, the dip test rejected unimodality in every condition (@tbl-e2-bimodal), so the classification largely separates two clusters, although the middle of the distribution was well populated in the `r cond_label[["prop_easy"]]` condition. In Experiment 1, incongruent accuracy was similarly concentrated at the extremes, although the two groups were less balanced: `r ez1_shape[["low"]]` of participants were correct on fewer than a quarter of incongruent trials, `r ez1_shape[["high"]]` on more than three quarters, and `r ez1_shape[["mid"]]` in between. Because EZ-diffusion sets the sign of drift rate by whether accuracy is above or below .5 [@wagenmakers2007], this classification also fixes the sign of incongruent drift rate within each group whenever the classification and the estimate rest on the same trials, as in both experiments. The informative comparisons are therefore those on the absolute value of drift rate, which ask whether accumulation was slower under conflict.
+
+### Estimation checks
+
+Because EZ-diffusion is a closed-form transformation rather than a fitted model, there are no convergence checks. Instead, we excluded cells (each cell defined as one participant's trials of one congruency type) whose estimates were not admissible. These were cells with accuracy of exactly .5, for which the model has no solution, and cells for which non-decision time was estimated as negative, which can occur when response time variance is large relative to the mean response time. Each analysis below includes the participants with admissible estimates in every cell that analysis uses.
+
+```{r ez-e1-checks}
+#| include: false
+ez1_n_cells <- nrow(ez1_fit_all)
+ez1_n_inadm <- sum(!ez1_fit_all$admissible)
+ez1_n_valid <- nrow(ez1_by_sub)
+ez1_n_prop <- sum(ez1_by_sub$acc_group == "proportion")
+ez1_n_num <- sum(ez1_by_sub$acc_group == "numerator")
+```
+
+In Experiment 1, `r ez1_n_inadm` of the `r ez1_n_cells` cells were inadmissible, all because of a negative non-decision time estimate. This left `r ez1_n_valid` of the `r e1_n_final` participants with admissible estimates, `r ez1_n_prop` proportion reasoners and `r ez1_n_num` numerator reasoners.
+
+```{r ez-e2-checks}
+#| include: false
+ez2_n_cells <- nrow(ez2_fit_all)
+ez2_n_inadm <- sum(!ez2_fit_all$admissible)
+ez2_n_negTer <- sum(ez2_fit_all$Ter <= 0, na.rm = TRUE)
+ez2_n_half <- sum(ez2_fit_all$Pc == .5)
+ez2_n_valid <- nrow(ez2_by_sub)
+ez2_n_prop <- sum(ez2_by_sub$acc_group == "proportion")
+ez2_n_num <- sum(ez2_by_sub$acc_group == "numerator")
+```
+
+In Experiment 2, out of `r ez2_n_cells` Block 1 cells, `r ez2_n_inadm` were inadmissible, `r ez2_n_negTer` because of a negative non-decision time estimate and `r ez2_n_half` because accuracy was exactly .5. This left `r ez2_n_valid` of the `r e2_n_final` participants with admissible estimates, `r ez2_n_prop` proportion reasoners and `r ez2_n_num` numerator reasoners.
+
+## Experiment 1
+
+### Overall analyses
+
+```{r ez-e1-overall}
+#| include: false
+# Paired t tests (and Cohen's d) of congruent vs. incongruent drift rate, signed and absolute
+drift_tests <- function(ez_by_sub) {
+  v_con <- ez_by_sub$v_congru
+  v_inc <- ez_by_sub$v_incongru
+  list(
+    v = list(t = t.test(v_con, v_inc, paired = TRUE), d = cohen_d(v_con, v_inc)),
+    absv = list(t = t.test(abs(v_con), abs(v_inc), paired = TRUE), d = cohen_d(abs(v_con), abs(v_inc)))
+  )
+}
+ez1_all <- drift_tests(ez1_by_sub)
+```
+
+Across all participants, drift rate was significantly higher on congruent trials than on incongruent trials, `r rep_t(ez1_all$v$t, ez1_all$v$d)`, and on incongruent trials its mean was negative. Comparing the absolute values of the two drift rates, which removes the contribution of direction and isolates the rate of accumulation, also revealed a significant difference, `r rep_t(ez1_all$absv$t, ez1_all$absv$d)`. Evidence therefore accumulated faster toward a response when the two signals agreed than when they competed (see @tbl-ez-params).
+
+```{r}
+#| label: tbl-ez-params
+#| tbl-cap: "Mean (SD) EZ-Diffusion Drift Rate Estimates"
+#| apa-note: "Drift rate was estimated for each participant separately by congruency, and for Experiment 2 from Block 1 trials only. CP = close proportions; FP = far proportions; CN = close numerators; FN = far numerators. *n* is the number of participants with admissible estimates for both trial types."
+# Rows for all participants and for each reasoner group (row_fun builds one row)
+ez_samples <- function(ez_by_sub, exp_label, row_fun) {
+  bind_rows(
+    row_fun(ez_by_sub, exp_label, "All"),
+    row_fun(filter(ez_by_sub, acc_group == "proportion"), exp_label, "Proportion reasoners"),
+    row_fun(filter(ez_by_sub, acc_group == "numerator"), exp_label, "Numerator reasoners")
+  )
+}
+# One row of Table 5 (n, and drift rate M (SD) by congruency)
+ez_param_row <- function(ez_by_sub, exp_label, grp_label) {
+  tibble(
+    Experiment = exp_label, Sample = grp_label, n = nrow(ez_by_sub),
+    Congruent = msd(ez_by_sub$v_congru, \(y) num(y, 3)), Incongruent = msd(ez_by_sub$v_incongru, \(y) num(y, 3))
+  )
+}
+# Experiment 2 is shown per condition, then for all conditions together
+ez_param_table <- bind_rows(
+  ez_samples(ez1_by_sub, "Exp. 1", ez_param_row),
+  map(cond_ids, \(cond) ez_samples(filter(ez2_by_sub, version == cond), paste("Exp. 2:", cond_short[[cond]]), ez_param_row)) |> list_rbind(),
+  ez_samples(ez2_by_sub, "Exp. 2: All conditions", ez_param_row)
+)
+flextable(ez_param_table) |>
+  merge_v(j = "Experiment") |>
+  set_header_labels(Experiment = "", Sample = "") |>
+  ft_apa() |>
+  italic(j = "n", part = "header") |>
+  align(j = 1:2, align = "left", part = "all") |>
+  align(j = 3:5, align = "center", part = "all") |>
+  valign(j = "Experiment", valign = "top", part = "body") |>
+  autofit() |>
+  paginate(init = TRUE, hdr_ftr = TRUE)
+```
+
+### Sub-group analyses
+
+```{r ez-e1-prop}
+#| include: false
+ez1_prop <- drift_tests(filter(ez1_by_sub, acc_group == "proportion"))
+```
+
+Among proportion reasoners, defined as those scoring above 50% correct on incongruent trials, drift rate was positive for every participant on both trial types, and absolute drift rate was significantly higher on congruent than on incongruent trials, `r rep_t(ez1_prop$absv$t, ez1_prop$absv$d)`. Proportion reasoners therefore accumulated evidence toward the correct response even under conflict, but more slowly than when not under conflict.
+
+```{r ez-e1-num}
+#| include: false
+ez1_num <- drift_tests(filter(ez1_by_sub, acc_group == "numerator"))
+```
+
+Among numerator reasoners, defined as those scoring at or below 50% correct on incongruent trials, drift rate on incongruent trials was negative, as the classification implies, and absolute drift rate was again significantly higher on congruent than on incongruent trials, `r rep_t(ez1_num$absv$t, ez1_num$absv$d)`. Numerator reasoners therefore accumulated evidence toward the numerator-consistent response on incongruent trials, and did so more slowly than they accumulated evidence toward the correct response on congruent trials.
+
+```{r ez-e1-group}
+#| include: false
+# Absolute drift rate ~ congruency x reasoner group; ez_by_sub has one row per participant
+drift_group_model <- function(ez_by_sub) {
+  drift_by_trial_type <- ez_by_sub |>
+    pivot_longer(c(v_congru, v_incongru),
+      names_to = "num_congru", values_to = "v",
+      names_prefix = "v_"
+    ) |>
+    mutate(
+      congru = as.numeric(num_congru == "congru"),
+      is_prop_reasoner = as.numeric(acc_group == "proportion")
+    )
+  lmer(abs(v) ~ ctr(congru) * ctr(is_prop_reasoner) + (1 | sub_id), data = drift_by_trial_type)
+}
+ez1_group_model <- drift_group_model(ez1_by_sub)
+```
+
+To see whether the size of this slowdown differed between the two groups, we then tested the interaction between congruency and reasoner group in a mixed effects model predicting absolute drift rate, with random intercepts for participants. The interaction was not significant, `r rep_lin(ez1_group_model, "ctr(congru):ctr(is_prop_reasoner)")`, providing no evidence that conflict slowed one group more than the other.
+
+## Experiment 2
+
+```{r ez-e2-classification}
+#| include: false
+# Reasoner group from Block 2 alone (identical trials for everyone), compared across Block 1 conditions
+e2_class_b2 <- ez_incongru_acc(e2_data_b2, c("sub_id", "version"))
+e2_class_b2_chi <- chisq.test(table(e2_class_b2$version, e2_class_b2$acc_group))
+```
+
+Estimation followed the same procedure, with parameters estimated separately for each participant and congruency condition from the Block 1 trials. Participants were classified as proportion or numerator reasoners using their Block 1 incongruent accuracy and the same 50% threshold. When participants were classified on their Block 2 incongruent accuracy alone, where every participant saw the same trials, the proportion of participants classified as numerator reasoners did not differ across the four Block 1 conditions, $\chi^2$(`r e2_class_b2_chi$parameter`) = `r num(e2_class_b2_chi$statistic)`, `r p_txt(apa_p(e2_class_b2_chi$p.value))`.
+
+### Overall analyses
+
+```{r ez-e2-overall}
+#| include: false
+ez2_all <- drift_tests(ez2_by_sub)
+```
+
+Drift rate was significantly higher on congruent than on incongruent trials, `r rep_t(ez2_all$v$t, ez2_all$v$d)`, and the comparison of absolute values was also significant, `r rep_t(ez2_all$absv$t, ez2_all$absv$d)`. Replicating Experiment 1, evidence therefore accumulated faster toward a response when the two signals agreed than when they competed.
+
+### Sub-group analyses
+
+```{r ez-e2-subgroups}
+#| include: false
+ez2_prop <- drift_tests(filter(ez2_by_sub, acc_group == "proportion"))
+ez2_num <- drift_tests(filter(ez2_by_sub, acc_group == "numerator"))
+ez2_group_model <- drift_group_model(ez2_by_sub)
+```
+
+Absolute drift rate was significantly higher on congruent than on incongruent trials both among proportion reasoners, `r rep_t(ez2_prop$absv$t, ez2_prop$absv$d)`, and among numerator reasoners, `r rep_t(ez2_num$absv$t, ez2_num$absv$d)`. Replicating Experiment 1, both groups therefore accumulated evidence more slowly under conflict.
+
+As in Experiment 1, the interaction between congruency and reasoner group on absolute drift rate was not significant, `r rep_lin(ez2_group_model, "ctr(congru):ctr(is_prop_reasoner)")`, again providing no evidence that the size of the slowdown differed between the groups.
+
+### Signal discriminability and drift rate in Block 1
+
+```{r ez-e2-disc}
+#| include: false
+# Experiment 2 drift rates with one row per participant and trial type, with model codes
+ez2_by_trial_type <- ez2_by_sub |>
+  pivot_longer(c(v_congru, v_incongru),
+    names_to = "num_congru", values_to = "v",
+    names_prefix = "v_"
+  ) |>
+  e2_disc() |>
+  mutate(congru = as.numeric(num_congru == "congru"))
+ez2_abs_drift_model <- lmer(abs(v) ~ ctr(num_disc) * ctr(prop_disc) * ctr(congru) + (1 | sub_id), data = ez2_by_trial_type)
+
+# Same model with congruency coded 0 for one trial type, so that the proportion
+# discriminability term is its effect on that trial type
+ez2_abs_drift_congru <- lmer(abs(v) ~ ctr(num_disc) * ctr(prop_disc) * I(1 - congru) + (1 | sub_id), data = ez2_by_trial_type)
+ez2_abs_drift_incongru <- lmer(abs(v) ~ ctr(num_disc) * ctr(prop_disc) * congru + (1 | sub_id), data = ez2_by_trial_type)
+```
+
+To test whether signal discriminability affected the rate of evidence accumulation, we modeled participants' absolute drift rates in Block 1 as a function of numerator discriminability, proportion discriminability, congruency, and all of their interactions, with random intercepts for participants, mirroring the accuracy analysis in Research Question 1b (@fig-ez-drift). Absolute drift rate was higher when the numerators were more discriminable, `r rep_lin(ez2_abs_drift_model, "ctr(num_disc)")`, and this effect did not depend on congruency, `r rep_lin(ez2_abs_drift_model, "ctr(num_disc):ctr(congru)")`. In contrast, the effect of proportion discriminability depended on congruency, `r rep_lin(ez2_abs_drift_model, "ctr(prop_disc):ctr(congru)")`: more discriminable proportions sped up evidence accumulation on congruent trials, `r rep_lin(ez2_abs_drift_congru, "ctr(prop_disc)")`, but not on incongruent trials, `r rep_lin(ez2_abs_drift_incongru, "ctr(prop_disc)")`. The three-way interaction was not significant, `r rep_lin(ez2_abs_drift_model, "ctr(num_disc):ctr(prop_disc):ctr(congru)")`.
+
+::: {#fig-ez-drift apa-note="Violins show the distribution of participant absolute drift rates; points and intervals are condition means with 95% confidence intervals across participants. Higher values indicate faster evidence accumulation, regardless of which response it favored. Conditions are ordered as in Figure 4."}
+
+```{r ez-fig-drift-plot}
+#| fig-width: 6
+#| fig-height: 4
+ez2_plot_df <- ez2_by_trial_type |>
+  mutate(
+    condition = lab_cond(version),
+    congruency = lab_cong(num_congru)
+  )
+
+ggplot(ez2_plot_df, aes(condition, abs(v), colour = congruency, fill = congruency)) +
+  geom_violin(alpha = .2, colour = NA, width = .8, position = position_dodge(.6)) +
+  stat_summary(
+    fun = mean, fun.min = ci_lo, fun.max = ci_hi,
+    geom = "pointrange", size = .4, position = position_dodge(.6)
+  ) +
+  scale_colour_manual(values = cong_cols) +
+  scale_fill_manual(values = cong_cols) +
+  scale_x_discrete(labels = function(x) str_wrap(x, 12)) +
+  labs(x = NULL, y = "Absolute drift rate") +
+  base_theme +
+  theme(panel.grid.major.y = element_line(colour = "grey88", linewidth = .3))
+```
+
+Absolute EZ-Diffusion Drift Rate by Condition and Numerator Congruency in Experiment 2 Block 1
+
+:::
+
+## Interim discussion
+
+Across both experiments, drift rate was lower on incongruent than on congruent trials. Conflict therefore slowed the accumulation of evidence. Notably, this was true both for numerator reasoners who ultimately selected the numerator response on incongruent trials and for proportion reasoners who ultimately selected the correct proportional responses, even under conflict, and we found no evidence that the size of the slowdown differed between them. Numerator reasoners were therefore not ignorant of the proportion: even when they followed the numerator, the conflicting proportion slowed their evidence accumulation. This suggests that both groups processed both signals, and differed in which signal ultimately guided their response.
+
+Additionally, more discriminable numerators sped up evidence accumulation whether or not the two signals agreed, whereas more discriminable proportions did so only when the signals agreed. Drift rate therefore provides a process-level account of the numerator effect in the accuracy results: a stronger numerator signal drove faster evidence accumulation even when it conflicted with the proportion.
+
+# General Discussion
+
+In the current study, we investigated people’s attention to and use of two signals available in a discrete proportion task: the absolute size of the numerator set and the relative proportions between the numerator set and the superset. Across two experiments, we tested adults’ sensitivity to the ratio between numerators and the ratio between proportions as measures of the strength of these two signals and whether the influence of these signals reflects an in-the-moment sensitivity to their strength. In Experiment 1, we found that both signals independently and uniquely predicted accuracy: larger ratios between the proportions facilitated correct responding, whereas larger ratios between the numerators drew participants toward the higher numerator responses, which sometimes facilitated responding (i.e., on congruent trials) and sometimes hurt responding (i.e., on incongruent trials). Reaction times and confidence ratings converged on the same account: errors on incongruent trials were fast and, in both experiments (except for the Close Proportions, Close Numerators condition in Experiment 2), made with higher confidence than correct incongruent responses, consistent with a salient numerator signal that pulled participants’ responses rather than genuine uncertainty. Despite this, however, it is not the case that people are largely ignorant of the proportional information. Even individuals who tended to select the incorrect numerator response on incongruent trials showed slower evidence accumulation in cases of conflict compared to cases where the two signals converged. Finally, in Experiment 2, we found that experience with different levels of discriminability in the first half of the experiment did not carry over to the second half of the experiment: when all participants faced the same set of difficult trials, accuracy did not vary as a function of the discriminability condition they had just experienced.
+
+Taken together, these findings point to a unifying interpretation: the numerator interference effect is graded and depends on the relative strength of the two signals present on a given trial, with both signals being attended to, though potentially to different degrees and with different influences across participants. Rather than treating interference as a fixed property of a task, our continuous, two-signal approach shows that people’s behavior can appear more or less numerator-driven depending on the discriminability of both the numerator and the proportion on that trial, reflecting the strength of the signals present in the moment. 
+
+These results have important implications for how we understand numerator interference and more broadly proportional reasoning with discrete quantities. A common framing defines interference as a bias to be inhibited or a strategy to be selected. Our results suggest that, at least in this task, the effect might be better understood as bottom-up and perceptual: participants are tracking both pieces of information, the discriminability of each is one factor that impacts its signal strength, and the conflict between number and proportion is resolved through the relative salience of the competing signals rather than through a deliberate decision about which cue to use. This is consistent with a ratio-based, approximate-magnitude account in which both the numerator and the proportion are represented with ratio-dependent precision [@odic2018; @park2021; @qu2024], and it reframes numerator interference as a natural consequence of two simultaneously available magnitudes competing on the basis of their signal strength.
+
+At the same time, it is also important to note that participants were not uniform in how they resolved this competition, and these individual differences are themselves informative about the account we propose. In both experiments, incongruent accuracy tended to cluster at the extremes: many participants either mostly selected the larger proportion or mostly selected the larger numerator on incongruent trials, and relatively few fell near chance. Classifying participants on this basis showed that both groups accumulated evidence more slowly under conflict, so numerator reasoners were not entirely ignoring the proportion, and we found no evidence that the size of this slowdown differed between the groups. Moreover, when all participants in Experiment 2 saw the same Block 2 trials, the proportion of numerator reasoners did not differ across the Block 1 conditions. Which signal a participant follows therefore looks more like a difference between people than something a block of experience creates. How best to characterize this difference between groups remains an open question. One possibility is that some people are simply more or less able to attend to the different signals, a graded difference in sensitivity in which the same competition resolves differently depending on a person’s relative sensitivity to number versus proportion. A second possibility is that there is a qualitative difference in strategy, with some people deliberately prioritizing the numerator. This second possibility would suggest that both in-the-moment and persistent deliberate strategy use may be at play in these kinds of tasks, but that our manipulation in Experiment 2 was simply not strong enough to induce strategy change. It may instead be more robust within an individual or require different kinds of experience to modify. Characterizing the source of these individual differences is an important direction for future work.
+
+## Limitations and Future Directions
+
+It is worth noting some limitations that also point to clear next steps in this line of work.
+
+```{r e2-block1-exposure}
+#| include: false
+# Used in the Limitations paragraph below: in Block 1 of each condition, the share of incongruent trials
+# and the share of responses choosing the larger-numerator option
+e2_b1_exposure <- e2_data_b1 |>
+  group_by(version, sub_id) |>
+  summarise(
+    prop_incong = mean(num_congru == "incongru"),
+    prop_chose_num = mean(if_else(num_congru == "congru", acc, 1 - acc)),
+    .groups = "drop"
+  ) |>
+  group_by(version) |>
+  summarise(
+    prop_incong = mean(prop_incong),
+    prop_chose_num = mean(prop_chose_num), .groups = "drop"
+  )
+
+# One exposure share for one condition as a percentage, for the text
+e2_expo <- function(condition, column) paste0(round(e2_b1_exposure[[column]][e2_b1_exposure$version == condition] * 100), "%")
+```
+
+The first concerns the composition of one condition. The `r cond_label[["both_easy"]]` condition contributed fewer incongruent trials in Block 1 than the other three, because comparisons in which both ratios are far and the larger numerator belongs to the smaller proportion are rare in the stimulus space. Comparisons involving that condition therefore rest on fewer observations per participant. The imbalance had one unintended consequence that is worth discussing: participants in that condition spent Block 1 in the most numerator-favoring environment of the four, with only `r e2_expo("both_easy", "prop_incong")` of their trials incongruent and `r e2_expo("both_easy", "prop_chose_num")` of their responses selecting the larger-numerator option, compared with `r e2_expo("both_hard", "prop_chose_num")` in the `r cond_label[["both_hard"]]` condition. If a block of experience were enough to shift which signal a participant weights, this is the group in which that shift should have been clearest. However, this is not what we find, consistent with the conclusion that the balance between the two signals is set trial by trial.
+
+Second, we only used discrete proportion stimuli, where the quantities were presented with intermixed, equal-sized dots. However, prior work suggests that accuracy and strategies vary across different spatial and perceptual formats, such as the organization of the discrete dots (e.g., grid vs. scattered, or intermixed vs. spatially separated by color) or the use of a continuous part-whole proportion vs. a discrete proportion [@hurst2024; @hurst2026].
+
+Third, and relatedly, because dot size was held constant, the cumulative area of the target-colored dots covaried perfectly with their number, so what we have called the numerator signal could equally reflect number or area. Importantly, however, this is also true for the proportion signal: participants could have encoded the proportional magnitude based on the relative area or the relative number. Although this distinction has been an important component of substantial research in numerical cognition [@odic2013; @leibovich2017; @walsh2003], our goal here was to contrast the signal from the absolute magnitude of one component versus the relative magnitude within the proportion stimulus, which remains valid regardless of whether those magnitude signals arise from area or number. Thus, although we cannot distinguish between these interpretations here, future work that distinguishes area from number would clarify which dimension drives the effect and whether variability across these magnitudes might also contribute to differences in signal strength. Moreover, although it is possible that the in-the-moment, perceptually driven pattern we observe is specific to discrete intermixed formats, it might also be a more general characterization of the tradeoff between absolute amount and proportional amounts even in cases where the amounts are based on non-numerical magnitudes.
+
+Fourth, our design used a fixed Block 1 to Block 2 order in Experiment 2, which means we cannot examine order effects or hysteresis, the possibility that the difficulty of preceding trials biases responses to the current one. In addition, participants in the `r cond_label[["both_hard"]]` condition saw the Block 2 comparisons for a second time; familiarity with those comparisons, if anything, should have made a Block 2 difference more likely, yet no significant difference emerged. Relatedly, the absence of carry-over effects here only reflects this one version of the paradigm. Even our most discriminable condition may not have been discriminable enough to push participants into a stable, carried-over strategy. A larger or more sustained manipulation of signal strength, or a different stimulus format or task structure, might produce the persistent strategy shifts that we did not observe here or other types of order effects that this design was not sensitive to.
+
+Finally, the exploratory modeling carries its own constraints. The EZ-diffusion model assumes that drift rate is constant within a trial. For numerator reasoners, a strong pull toward the numerator-consistent response could reflect evidence that favors the numerator throughout the trial, or an early pull from the numerator, which may be processed faster than the proportion, followed by later accumulation of proportional information. Because EZ-diffusion summarizes each cell with a single drift rate, it cannot distinguish these possibilities, and the fast, confident errors on incongruent trials in Experiment 1 are compatible with either. Models that allow drift rate to change over the course of a trial, or that separate an early numerator-driven process from a later proportion-driven one, would help distinguish them. Importantly, however, this ambiguity does not affect our central conclusion: under either interpretation, numerator reasoners weight the numerator signal more heavily than the proportion signal. We note that for numerator reasoners, the estimated drift rates may partially capture a bias in starting point toward the numerator-consistent response boundary, given that EZ-diffusion assumes an unbiased starting point, which leads to the same conclusion. A related constraint is that EZ-diffusion parameters are closed-form transformations of the same three statistics. Boundary separation in particular is computed from accuracy and drift rate, and congruent and incongruent trials differ sharply in accuracy, so a congruency difference in boundary separation would appear whether or not participants changed how much evidence they required. For this reason we interpreted only drift rate. Diffusion models that estimate boundary separation and non-decision time from the full response time distributions of correct and error responses, rather than from three summary statistics, would allow these parameters to be interpreted as well.
+
+## Conclusion
+
+Using a continuous, two-signal approach and an exploratory EZ-diffusion analysis, we found that discrete proportional reasoning is shaped by the relative strength of two simultaneously available signals: the absolute size of the numerator component and the relative proportion. Numerator interference in magnitude comparisons was influenced by signal discriminability of the current trial and was reflected in the rate of evidence accumulation. At the same time, participants differed systematically in how strongly they weighed the numerator relative to the proportion, with some responding in line with the proportion on incongruent trials and others largely relying on the numerator. Whether these individual differences reflect differences in how readily each signal is attended to and discriminated, or a more deliberate difference in which signal people strategically prioritize, is an important direction for future work. More broadly, treating the numerator and the proportion as competing signals, each with its own ratio-dependent discriminability, offers a way to understand how people integrate distinct pieces of quantitative information simultaneously.
+
+# References {.unnumbered}
+
+::: {#refs}
+:::
+
+# Supplemental Materials {.unnumbered}
+
+**Table S1**
+
+*Full Results of the Within-Condition Models Summarized in Table 2*
+
+```{r supp-e2-rq1a-full}
+# One row of Table S1
+e2_full_row <- function(condition, effect, model, term) {
+  term_stats <- apa_term(model, term)
+  tibble(
+    Effect = effect, Condition = cond_short[[condition]],
+    b = term_stats$b, SE = term_stats$se,
+    OR = or_ci(term_stats), z = term_stats$stat, p = term_stats$p
+  )
+}
+e2_full_table <- bind_rows(
+  map(cond_ids, \(cond) e2_full_row(cond, "Numerator congruency effect", e2_q1_congru[[cond]], "ctr(congru)")) |> list_rbind(),
+  map(cond_ids, \(cond) e2_full_row(cond, "Numerator congruent vs. chance", e2_q1_congru_chance[[cond]], "(Intercept)")) |> list_rbind(),
+  map(cond_ids, \(cond) e2_full_row(cond, "Numerator incongruent vs. chance", e2_q1_incong_chance[[cond]], "(Intercept)")) |> list_rbind()
+)
+e2_pair_ft_stats(e2_full_table) |>
+  merge_v(j = "Effect") |>
+  valign(j = "Effect", valign = "top", part = "body")
+```
+
+*Note*. CP = close proportions; FP = far proportions; CN = close numerators; FN = far numerators. Numerator congruency effect: coefficient for numerator congruency (mean-centered) from a model fit within each condition; a positive *b* (an *OR* above 1) indicates higher accuracy on congruent than incongruent trials. Comparisons against chance: intercept from an intercept-only model fit to congruent or incongruent trials within each condition; a positive *b* (an *OR* above 1) indicates accuracy above 50%. All models included random intercepts for participants.
+
+**Table S2**
+
+*Pairwise Condition Contrasts for the Numerator Congruency Effect in Block 1*
+
+```{r supp-e2-pairs}
+e2_pair_ft_stats(e2_pair_table)
+```
+
+*Note*. CP = close proportions; FP = far proportions; CN = close numerators; FN = far numerators. *b*, *SE*, *OR*, *z*, and *p* are for the condition by numerator congruency interaction from a model fit to the two conditions in that row; a positive *b* (an *OR* above 1) means the first condition had the larger congruency effect on the log odds scale.
+
+**Table S3**
+
+*Pre-Registered Carry-Over Contrasts for the Numerator Congruency Effect in Block 2 by Block 1 Condition*
+
+```{r supp-e2-pairs-b2}
+e2_pair_ft_stats(e2_pair_b2_table)
+```
+
+*Note*. CP = close proportions; FP = far proportions; CN = close numerators; FN = far numerators. Conditions name the Block 1 assignment; Block 2 trials were identical for all participants. *b*, *SE*, *OR*, *z*, and *p* are for the condition by numerator congruency interaction from a model fit to the two conditions in that row; a positive *b* (an *OR* above 1) means the first condition had the larger congruency effect on the log odds scale.
+
+**Table S4**
+
+*Mean (SD) EZ-Diffusion Boundary Separation and Non-Decision Time Estimates*
+
+```{r supp-ez-other-params}
+# One row of Table S4
+ez_other_row <- function(ez_by_sub, exp_label, grp_label) {
+  tibble(
+    Experiment = exp_label, Sample = grp_label,
+    a_con = msd(ez_by_sub$a_congru, \(y) num(y, 3)), a_inc = msd(ez_by_sub$a_incongru, \(y) num(y, 3)),
+    t_con = msd(ez_by_sub$Ter_congru, \(y) num(y, 3)), t_inc = msd(ez_by_sub$Ter_incongru, \(y) num(y, 3))
+  )
+}
+ez_other_table <- bind_rows(
+  ez_samples(ez1_by_sub, "Exp. 1", ez_other_row),
+  ez_samples(ez2_by_sub, "Exp. 2 Block 1", ez_other_row)
+)
+flextable(ez_other_table) |>
+  set_header_labels(
+    Experiment = "", Sample = "",
+    a_con = "Congruent", a_inc = "Incongruent",
+    t_con = "Congruent", t_inc = "Incongruent"
+  ) |>
+  add_header_row(
+    values = c("", "", "Boundary separation", "Non-decision time (s)"),
+    colwidths = c(1, 1, 2, 2)
+  ) |>
+  merge_v(j = "Experiment") |>
+  ft_apa() |>
+  align(j = 1:2, align = "left", part = "all") |>
+  align(j = 3:6, align = "center", part = "all") |>
+  valign(j = "Experiment", valign = "top", part = "body") |>
+  autofit()
+```
+
+*Note*. Boundary separation and non-decision time were estimated for each participant separately by congruency, and for Experiment 2 from Block 1 trials only, using the same admissible cells as the drift rate estimates in @tbl-ez-params; the sample includes participants with admissible estimates for both congruency types.

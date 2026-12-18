@@ -1,0 +1,21 @@
+# Identifiable data: never commit
+*Qualtrics*
+*SONA*
+*credit*
+*compensation_records*
+*OpenEnded*
+raw/
+
+# Rendered output and caches
+analysis/*.docx
+analysis/*.html
+*_files/
+*_cache/
+*.nb.html
+
+# R, Quarto and system files
+.Rhistory
+.RData
+.Rproj.user/
+.quarto/
+.DS_Store

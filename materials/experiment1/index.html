@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+
+<html>
+
+<head>
+    <title>Experiment- Insentive</title>
+    <script type="text/javascript" src="lib/vendors/jquery-2.2.0.min.js"></script>
+    <script src="https://unpkg.com/jspsych@7.1.2"></script>
+    <script src="https://unpkg.com/@jspsych/plugin-call-function@1.1.2"></script>
+    <script src="https://unpkg.com/@jspsych/plugin-html-keyboard-response@1.1.0"></script>
+    <script src="https://unpkg.com/@jspsych/plugin-canvas-keyboard-response@1.1.3"></script>
+    <script src="https://unpkg.com/@jspsych/plugin-image-keyboard-response@1.1.0"></script>
+    <script src="https://unpkg.com/@jspsych/plugin-html-slider-response@1.1.0"></script>
+    <script src="https://unpkg.com/@jspsych/plugin-survey-text@1.1.0"></script>
+    <script src="https://unpkg.com/@jspsych/plugin-fullscreen@1.1.0"></script>
+    <script src="https://unpkg.com/@jspsych/plugin-instructions@1.1.0"></script>
+    <script src="https://unpkg.com/@jspsych/plugin-preload@1.1.0"></script>
+    <script src="https://unpkg.com/@jspsych/plugin-survey-multi-choice@1.1.0"></script>
+    <link href="https://unpkg.com/jspsych@7.1.2/css/jspsych.css" rel="stylesheet" type="text/css" />
+
+	<script type="text/javascript" src="jspsych-7-pavlovia-2021.12.js"></script>
+    
+    <script type="text/javascript" src="stimuli_conf_2025-06-06.js"></script>
+
+    <style>
+    </style>
+
+</head>
+<body></body>
+<script>
+
+    // ********** ********** ********** ********** ********** THIS IS THE PRE-SET UP ********** ********** ********** ********** ********** ********** **********
+
+    var timeline = [];//initiating timeline for whole experiment 
+     
+    var jsPsych = initJsPsych({
+        show_progress_bar: false
+    });
+    var pavloviaInit = {
+        type:jsPsychPavlovia,
+        command: "init"
+    };
+
+    timeline.push(pavloviaInit);
+   
+    // setting up some initial variables that we'll need to update later
+    var curTrial = 0; 
+    var curList = [];  
+    var curTrialType = ""; 
+    var left_stim = "temp";
+    var right_stim = "temp";
+    var trial_category = "temp";
+    var block_loop = 0;
+    var curAccuracy = "";
+
+
+    //randomly assigning which color (blue or orange) this person will be treating as the numerator
+    var colorOptions = [`orange`, `blue`];
+    var myColorNumber = Math.floor(Math.random() * 2); // randmly geneterate a number between 0-2
+    //var myColorNumber =  jsPsych.data.getURLVariable('color') //this pulls the color number from qualtrics instead of being randomized here
+    var numColor = colorOptions[myColorNumber]; // assign a numerator color with the randomized numerator chosen above. 
+    var otherColor = colorOptions[1 - myColorNumber];// choose the other color for the denomanator
+
+    //assigning the version of the study
+    //var versions = ["mixed", "blocked"];
+    //var myVersionNumber = Math.floor(Math.random() * 2); // randmly geneterate a number between 0-2
+    //var myVersionNumber = jsPsych.data.getURLVariable('version')
+    //var myVersion = versions[myVersionNumber];
+    var myVersion = "mixed"     //********************* The full run initiated on July 11 is just using MIXED*********************
+
+    // capture info from SONA & about Qualtrics
+    var qualtrics_id = jsPsych.data.getURLVariable('QualtricsID');
+    var sona_id = jsPsych.data.getURLVariable('SONA');
+
+    // adding this information for every trial in datafile
+    jsPsych.data.addProperties({
+      //qualtrics
+      qualtrics_id: qualtrics_id,
+      //SONA
+      sona_id: sona_id,
+      //assignment details (i.e., what numerator color were they assigned & what order were they assigned)
+      major_color: numColor,
+      version: myVersion
+   });
+
+    function shuffle(array) {//takes the array parameter and shuffles it 
+        let currentIndex = array.length, randomIndex;
+
+        // While there remain elements to shuffle...
+        while (currentIndex != 0) {
+
+            // Pick a remaining element...
+            randomIndex = Math.floor(Math.random() * currentIndex);
+            currentIndex--;
+
+            // And swap it with the current element.
+            [array[currentIndex], array[randomIndex]] = [
+                array[randomIndex], array[currentIndex]];
+        }
+
+        return array;
+    }
+
+    // ********** ********** ********** ********** ********** THIS IS SETTING UP STIM INFO ********** ********** ********** ********** ********** ********** **********
+
+    //adding accuracy information to the lists (tests and practice)
+    Object.keys(test_stim).forEach(key => {
+        test_stim[key].leftProp = (test_stim[key].left).split("_")[0]*1/((test_stim[key].left).split("_")[0]*1 + (test_stim[key].left).split("_")[1]*1)
+        test_stim[key].rightProp = (test_stim[key].right).split("_")[0]*1/((test_stim[key].right).split("_")[0]*1 + (test_stim[key].right).split("_")[1]*1)
+        if (test_stim[key].leftProp > test_stim[key].rightProp) {
+            test_stim[key].correct_response = "left"//saying if left proportion is larger the correct response is the left key 
+        } else if (test_stim[key].rightProp > test_stim[key].leftProp) {
+            test_stim[key].correct_response = "right"// if the right proportion is larger the correct response is the right key 
+        }
+    });
+
+    Object.keys(practice_stim).forEach(key => {
+        practice_stim[key].leftProp = (practice_stim[key].left).split("_")[0]*1/((practice_stim[key].left).split("_")[0]*1 + (practice_stim[key].left).split("_")[1]*1)
+        practice_stim[key].rightProp = (practice_stim[key].right).split("_")[0]*1/((practice_stim[key].right).split("_")[0]*1 + (practice_stim[key].right).split("_")[1]*1)
+        if (practice_stim[key].leftProp > practice_stim[key].rightProp) {
+            practice_stim[key].correct_response = "left"//saying if left proportion is larger the correct response is the left key
+        } else if (practice_stim[key].rightProp > practice_stim[key].leftProp) {
+            practice_stim[key].correct_response = "right"// if the right proportion is larger the correct response is the right key 
+        }
+    });
+
+    // adding confidence information to the test lists by randomly selecting some congruent trials and some incongruent trials from each ratio category
+
+    let batch1 = shuffle(test_stim.filter(num => (num.num_congru == "congru" & num.ratio_category == "LowNum_LowProp"))); 
+    let batch2 = shuffle(test_stim.filter(num => (num.num_congru == "congru" & num.ratio_category == "LowNum_HighProp"))); 
+    let batch3 = shuffle(test_stim.filter(num => (num.num_congru == "congru" & num.ratio_category == "HighNum_LowProp"))); 
+    let batch4 = shuffle(test_stim.filter(num => (num.num_congru == "congru" & num.ratio_category == "HighNum_HighProp"))); 
+    let batch5 = shuffle(test_stim.filter(num => (num.num_congru == "incongru" & num.ratio_category == "LowNum_LowProp"))); 
+    let batch6 = shuffle(test_stim.filter(num => (num.num_congru == "incongru" & num.ratio_category == "LowNum_HighProp"))); 
+    let batch7 = shuffle(test_stim.filter(num => (num.num_congru == "incongru" & num.ratio_category == "HighNum_LowProp"))); 
+    let batch8 = shuffle(test_stim.filter(num => (num.num_congru == "incongru" & num.ratio_category == "HighNum_HighProp"))); 
+
+    //NOTE: incongru HighNum_HighProp has fewer trials than the others, just because of limitations in generating those trials
+
+    var n_conf = 10; //how many in each batch do you want to be probed for confidence?
+    var n_no_conf = batch1.length - n_conf; //the remaining are then not probed
+    var confidence_array = Array.from({length: n_no_conf}, () => 0).concat(Array.from({length: n_conf}, () => 1))
+
+    shuffle(confidence_array);
+
+    for (item = 0; item < confidence_array.length; item++) {
+        batch1[item].confidence = confidence_array[item]
+        batch2[item].confidence = confidence_array[item]
+        batch3[item].confidence = confidence_array[item]
+        batch4[item].confidence = confidence_array[item]
+        batch5[item].confidence = confidence_array[item]
+        batch6[item].confidence = confidence_array[item]
+        batch7[item].confidence = confidence_array[item]
+    }
+    // doing batch 8 separately, because it's a different length 
+    var n_no_conf_8 = batch8.length - n_conf; //the remaining are then not probed
+    var confidence_array_8 = Array.from({length: n_no_conf_8}, () => 0).concat(Array.from({length: n_conf}, () => 1))
+    shuffle(confidence_array_8);
+    for (item = 0; item < confidence_array_8.length; item++) {
+        batch8[item].confidence = confidence_array_8[item]
+    }
+    
+
+    //putting them all back together as test_stim
+    // but then shuffling and redividing
+
+    if (myVersion == "mixed") {
+        // want the participant to do FOUR BLOCKS with breaks, just for pacing
+        //but the trials are all polled together and then redivided
+        test_stim = batch1.concat(batch2).concat(batch3).concat(batch4).concat(batch5).concat(batch6).concat(batch7).concat(batch8)
+        shuffle(test_stim); 
+
+        var block_length = 72 // this is pre-determined; can't just divided the list because it's uneven. 
+        var stim_block1 = test_stim.slice(0, block_length)
+        var stim_block2 = test_stim.slice(block_length, block_length*2)
+        var stim_block3 = test_stim.slice(block_length*2, block_length*3)
+        var stim_block4 = test_stim.slice(block_length*3, test_stim.length)
+    } else if (myVersion == "blocked") {
+        // in this case, we want the four blocks to correspond to the four trial types
+        var stim_block1 = batch1.concat(batch5) //congru & incongru for LowNum_LowProp
+        var stim_block2 = batch2.concat(batch6)//congru & incongru for LowNum_HighProp
+        var stim_block3 = batch3.concat(batch7) //congru & incongru for HighNum_LowProp
+        var stim_block4 = batch4.concat(batch8) //congru & incongru for HighNum_HighProp
+
+    }
+
+    var block_order = [stim_block1, stim_block2, stim_block3, stim_block4]
+    shuffle(block_order)
+
+    // practice, a defined set of trials
+    shuffle(practice_stim);
+    
+    // need to get a list of the stimuli to be pre-loaded
+    var image_list = []
+    for (i = 0; i < test_stim.length; i++) {
+        if (i < practice_stim.length) { 
+            image_list.push(
+                "PracticeStim/dots_int_" + numColor + "_" + practice_stim[i].left + ".png",// immage path functions 
+                "PracticeStim/dots_int_" + numColor + "_" + practice_stim[i].right + ".png",
+                "StimFiles/dots_int_" + numColor + "_" + test_stim[i].left + ".png",
+                "StimFiles/dots_int_" + numColor + "_" + test_stim[i].right + ".png"
+            );
+        } else {// image paths for test trials 
+            image_list.push(
+                "StimFiles/dots_int_" + numColor + "_" + test_stim[i].left + ".png",
+                "StimFiles/dots_int_" + numColor + "_" + test_stim[i].right + ".png"
+            );
+        }
+    }
+
+    function drawStim(c) {
+        var ctx = c.getContext(`2d`);
+
+        var leftImage = new Image();
+        var rightImage = new Image();
+
+        left_stim = curList[curTrial].left;
+        right_stim = curList[curTrial].right;
+        trial_category = curList[curTrial].ratio_category;
+
+        if (curTrialType == "practice") {
+            var folder_stem = "PracticeStim"
+        } else if (curTrialType == "test") {
+            var folder_stem = "StimFiles"
+        }
+        
+        left_path = folder_stem + "/dots_int_" + numColor + "_" + left_stim + ".png";
+        right_path = folder_stem + "/dots_int_" + numColor + "_" + right_stim + ".png";
+
+        leftImage.src = left_path;
+        rightImage.src = right_path;
+
+        leftImage.onload = function () {
+            ctx.drawImage(leftImage, 75, 0)
+        };
+
+        rightImage.onload = function () {
+            ctx.drawImage(rightImage, 525, 0)
+        };
+
+        curCorrect = 'arrow' + curList[curTrial].correct_response 
+
+    }
+
+    // ********** ********** ********** ********** ********** THIS IS SETTING UP THE ACTUAL TIMELINE ********** ********** ********** ********** ********** ********** **********
+
+
+    var enter_fullscreen = { 
+        type: jsPsychFullscreen,
+        fullscreen_mode: true,
+        message: `<p>This experiment requires you to be at a computer with a keyboard (attached or separate).
+        <br><br>Please ensure you are using an appropriate computer and browser, then press continue to start.
+        <br><br>Your browser will enter fullscreen mode when you start.
+        </p>`
+    }
+
+    timeline.push(enter_fullscreen)
+
+    var preload = {
+        type: jsPsychPreload,
+        images: image_list,
+        message: "Please wait for the experiment to load"
+    }
+
+    timeline.push(preload)
+
+        var instructions = { 
+    type: jsPsychInstructions,
+    pages: [
+                `In this experiment, you will see images showing a set of dots.` + 
+                `<br> Some proportion of the dots will be ${numColor} and some proportion will be ${otherColor}.` +
+                `<br>` +
+                `<img src="images/dots_int_${numColor}_16_21.png"></img>` +
+                `<br><br><br>`,
+                `In this task, we will show you <strong>two images</strong> at the same time, but with different amounts of ${numColor} and ${otherColor}.` +
+                `<br>Your job is to decide:
+                <br><br>which image contains the set of dots with a <strong> larger proportion </strong> colored <strong style="color:${numColor};"> ${numColor} </strong>.` +
+                `<br><br>If you want to select the <strong>left image</strong>, press the <strong>left arrow key</strong>. If you want to select the <strong>right image</strong>, press the <strong>right arrow key</strong>.` +
+                `<br><br>The images will be shown for only a brief period of time. You can respond while they are visible or after, but respond as quickly as you can.` +
+                `<br>When you are ready, press Next to begin some practice trials.<br><br><br>`
+            ],
+    show_clickable_nav: true
+    };
+
+    timeline.push(instructions)
+
+    // ********** ********** **********  THIS IS the part of the timeline that LOOPS THROUGH BLOCKS  ********** ********** ********** **********
+
+
+    var stim_display = { 
+        type: jsPsychCanvasKeyboardResponse,
+        canvas_size: [600, 1000], 
+        stimulus: drawStim,
+        choices: ['ArrowLeft', 'ArrowRight'],
+        stimulus_duration: 1200,
+        response_ends_trial: true,
+        trial_duration: null,
+        prompt: `<style="color:black;">Which image contains the set of dots with the <strong>larger proportion</strong> colored <strong>${numColor}</strong>?`,
+        on_finish: function (data) {
+            //saving aspects of the trial to data
+            data.left_stim = left_stim;
+            data.right_stim = right_stim;
+            data.trial_category = trial_category;
+            data.event = "display_stim";
+            data.block = block_loop + 1;
+            data.prac_test = curTrialType;
+            data.left_path = left_path;
+            data.right_path = right_path;
+
+            // Score the response as correct or incorrect
+            if(jsPsych.pluginAPI.compareKeys(data.response, curCorrect)){
+                data.correct = true;
+                curAccuracy = true;
+            } else {
+                data.correct = false; 
+                curAccuracy = false;
+            }
+
+            //updating trial count
+            curTrial++
+        }
+    };
+
+    var after_stim_display = {
+        type: jsPsychImageKeyboardResponse, 
+        stimulus: ``,//blank screen 
+        //stimulus_height: screen.height,
+        stimulus_width: 1000,
+        maintain_aspect_ratio: true,
+        trial_duration: 500
+    };
+
+     var after_confidence = {
+        type: jsPsychImageKeyboardResponse, 
+        stimulus: ``,//blank screen 
+        //stimulus_height: screen.height,
+        stimulus_width: 1000,
+        maintain_aspect_ratio: true,
+        trial_duration: 300
+    };
+
+
+    var confidence = {
+        type: jsPsychHtmlSliderResponse,
+        stimulus: `<div style="width:500px;">
+        <p>How sure or unsure are you in your previous response?</p>
+        </div>`,
+        require_movement: true,
+        labels: ['Very Unsure', 'Very Sure'],
+        on_finish: function (data) {
+            
+            data.left_stim = left_stim;
+            data.right_stim = right_stim;
+            data.trial_category = trial_category;
+            data.event = "confidence";
+  
+            data.block = block_loop + 1;
+            data.prac_test = curTrialType;
+            data.left_path = left_path;
+            data.right_path = right_path;
+        }
+    }
+
+ 
+    var confidence_node = {
+        timeline: [confidence, after_confidence],
+        //only run this node if the trial requires a confidence jugement
+        conditional_function: function(){
+            if (test_stim[curTrial-1].confidence == 1){
+                return true;
+            } else{
+                return false;
+            }
+        }
+    }
+
+    var pause_node = {
+        //blank screen between stim display and next step, just to pace the experiment a bit
+        //only run this if confidence is not required; when confidence is required, that serves as our pause/break
+        timeline: [after_stim_display],
+        conditional_function: function(){
+            if (test_stim[curTrial-1].confidence == 0){
+                return true;
+            } else{
+                return false;
+            }
+        }
+    }
+
+
+    var accuracy_display = {/// only for practice trials 
+        type: jsPsychHtmlKeyboardResponse,
+        stimulus: function(){
+            // this function will check the accuracy of the last response and use that information to set
+            // the stimulus value on each trial.
+            if(curAccuracy){
+            return `<p>You were correct!
+                <br><br>Press space bar to continue</p>`; // the parameter value has to be returned from the function
+            } else {
+            return `<p>You were incorrect.
+            <br><br>Remember,your job is to decide which image contains the <strong>larger proportion</strong> colored <strong style="color:${numColor};"> ${numColor} </strong>.
+            <br><br>Press space bar to continue</p>`; // the parameter value has to be returned from the function
+            }
+        },
+        choices: ` ` //space bar
+    };
+
+
+    var end_practice = {
+        type: jsPsychHtmlKeyboardResponse,
+        stimulus: `Those were just for practice. On the rest of the trials, you will not be told if you are correct or incorrect.
+                    <br><strong> Sometimes, we will ask you to rate your confidence in your own response. </strong>
+                    <br><br>Remember, your job is to decide which image contains the set of dots with a <strong>larger proportion</strong> colored <strong style="color:${numColor};"> ${numColor} </strong>
+                    <br><br>If you want to select the <strong>left image</strong>, press the <strong>left arrow key</strong>. If you want to select the <strong>right image</strong>, press the <strong>right arrow key</strong>.
+                    <br><br>When you are ready, press <strong>space to bar</strong> begin the task.<br><br>`,
+        choices: ` `, //space bar
+        on_start: function () {
+            curTrial = 0; //resetting
+        }
+    }; 
+
+    var between_blocks = {//between block pause 
+        type: jsPsychHtmlKeyboardResponse,
+        stimulus: function() {
+            if (block_loop == block_order.length - 1) {
+                return `<p>You've finished this part of the study!
+                <br><br>Just a few more questions and then you're all done. 
+                <br><br>Press <strong>space bar</Strong> to move on.</p>`
+            } else {
+                return `<p>You've finished ${block_loop + 1} out of ${block_order.length} blocks!
+                <br><br>You can take a break if you'd like and when you're ready, you'll keep going with more just like those.
+                <br><br>Press <strong>space bar </Strong>when ready to start the next block.</p>`
+            }  
+        },
+        choices: ` `, //space bar
+        on_start: function () {
+            curTrial = 0; //resetting
+        }
+    };
+
+    var practice_procedure = {
+        timeline: [stim_display, after_stim_display, accuracy_display],
+        timeline_variables: practice_stim,
+        on_timeline_start: function(){
+            curList = practice_stim,
+            curTrialType = "practice"
+        }
+    };
+
+    var test_procedure = {
+        timeline: [stim_display, pause_node, confidence_node],
+        loop_function: function(data) { 
+            if (curTrial < curList.length) {
+                return true; 
+            } else {
+                return false; // Stop looping when all trials are completed
+        }
+    },
+        on_timeline_start: function(){
+            curTrialType = "test"
+        }
+    };
+
+    var block_procedure = {
+        timeline: [
+            test_procedure,
+            between_blocks
+        ],
+        on_timeline_start: function() {
+            curBlock = block_order[block_loop]
+            curList = eval(curBlock)
+        },
+        repetitions: block_order.length,
+        on_timeline_finish: function() {
+            block_loop++
+        } 
+        } 
+
+    timeline.push(practice_procedure)
+    timeline.push(end_practice)
+    timeline.push(block_procedure)
+
+
+    var attention = {
+    type: jsPsychSurveyMultiChoice,
+    questions: [
+        {   
+            prompt: "Were you paying attention to the study, at least most of the time? Your answer will not impact your compensation.", 
+            name: 'attention', 
+            options: ['Yes: I was trying to pay attention most of the time.', 'Somewhat: I was trying to pay attention some of the time.', 'No: I was not paying attention for most of the time.'], 
+            required: false,
+            horizontal: false
+        }
+    ]
+};
+
+
+var open_ended_debrief = {
+      type: jsPsychSurveyText,
+      questions: [
+        {prompt: 'When looking at the pictures, what decision were you asked to make?', name: 'instructions_recall', rows: 5},
+        {prompt: 'Can you tell us what strategy or strategies you used to make that decision? For example, what information from the images did you use, how did you direct your attention, etc.', name: 'strategy_explanation', rows: 5},
+        {prompt: 'Any other comments? For example, did anything go wrong or do you have suggestions for improving the study?', name: 'comments', rows: 5}
+      ]
+    };
+
+    var debrief = {
+        type: jsPsychHtmlKeyboardResponse,
+        stimulus: function(){
+            return `You've finished the experiment! Thanks for participating. You can now close the window and we will grant your credit on SONA.
+            <br><br><br>We are interested in the strategies people use to compare proportions. To do this, we analyze when people make mistakes (e.g., selecting the smaller proportion instead of the larger one). 
+            <br> Here, we are particularly interested in what features of each trial are related to your confidence. 
+            <br><br>If you have questions about the study, please email the lead researcher, Dr. Michelle Hurst at michelle.hurst@rutgers.edu`
+        },
+        choices: "NO_KEYS"
+
+        
+    };
+
+    var pavlovia_finish = {
+        type: jsPsychPavlovia,
+        command: "finish"
+    };
+
+    var local_save = {
+    type: jsPsychCallFunction,
+    func: function() {
+        jsPsych.data.get().localSave('csv', 'data.csv');
+        }
+    };
+
+    
+    timeline.push(attention);
+    timeline.push(open_ended_debrief);
+    timeline.push(pavlovia_finish);
+    //timeline.push(local_save);
+    timeline.push(debrief);
+
+
+    jsPsych.run(timeline);//run the whole experiment 
+</script>
+
+</html>
