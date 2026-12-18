@@ -76,3 +76,9 @@ The files in `materials/stimulus_creation/` were used in this order:
 | `step3_create_jspsych_list.Rmd` | Converts `trial_list.csv` to the format used in the experiment code |
 
 The test trials and the dot positions were generated randomly without a fixed seed. Running the scripts again will therefore give different trials and images. The ones participants saw are `trial_list.csv` and the images in the experiment folders.
+
+## License
+
+- **Code:** [MIT License](LICENSE). This covers the R code in the manuscript file, the experiment code, and the stimulus creation scripts.
+- **Data and materials:** [Creative Commons Attribution 4.0 (CC-BY 4.0)](LICENSE-CC-BY-4.0.txt). This covers everything in `data/`, the trial lists, and the dot images. You may reuse them if you credit us.
+- **Not covered:** the text of the manuscript, and files made by others, which keep their own licenses (`analysis/_extensions/` and `jspsych-7-pavlovia-2021.12.js`).
